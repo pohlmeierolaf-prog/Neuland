@@ -29,6 +29,18 @@ func _draw() -> void:
 				draw_circle(ch + Vector2(sin(f * 5.0 + id) * 2.0 + f * 4.0, -f * 14.0), 1.5 + f * 2.5,
 					Color(0.85, 0.85, 0.85, 0.5 * (1.0 - f)))
 
+	# Besatzung als kleine Schilde über Militärgebäuden
+	for id in w.buildings:
+		var b: Dictionary = w.buildings[id]
+		var cap := w.capacity(b)
+		if cap == 0 or not b.done or id == w.hq_id:
+			continue
+		var big: bool = Data.BUILDINGS[b.type].size == 2
+		var top := Iso.to_screen(Vector2(b.pos)) + Vector2(0, -58 if big else -44)
+		for k in cap:
+			var q := top + Vector2((k - (cap - 1) * 0.5) * 5.0, 0)
+			draw_circle(q, 2.2, Color(0, 0, 0, 0.5))
+			draw_circle(q, 1.7, Data.TEAM_COLORS[b.team] if k < b.soldiers else Color(0.8, 0.8, 0.8, 0.6))
 	if m.mode == m.Mode.PLACE:
 		for c in markers:
 			var dia := Iso.diamond(Vector2(c), 5)

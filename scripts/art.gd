@@ -273,6 +273,31 @@ static func _building(ci: CanvasItem, type: String, p: Vector2, progress: float,
 			ci.draw_rect(Rect2(c + Vector2(3, -24), Vector2(5, 14)), Color("8a5a40"))
 			ci.draw_rect(Rect2(c + Vector2(3, -24), Vector2(5, 14)), OUTLINE, false, 1.0)
 			ci.draw_circle(c + Vector2(-5, 3), 1.6, Color("ff9030"))
+		"kaserne":
+			shadow(ci, c, 24)
+			house(ci, c, 20, 11, 9, Color("d8c8a8"), Color("7a3a2a"))
+			for k in 4:
+				var q := c + Vector2(-20 + k * 3, 6 + k * 1.5)
+				ci.draw_line(q, q + Vector2(0, -6), WOOD, 1.0)
+			ci.draw_line(c + Vector2(-20, 2), c + Vector2(-11, 6.5), WOOD, 1.0)
+			ci.draw_circle(c + Vector2(16, -2), 2.5, Color("d8b060"))
+			ci.draw_circle(c + Vector2(16, -2), 1.2, Color("c03020"))
+		"waffenschmied":
+			shadow(ci, c, 12)
+			house(ci, c, 10, 9, 7, STONE.lightened(0.15), Color("7a3a2a"))
+			ci.draw_rect(Rect2(c + Vector2(-13, 2), Vector2(5, 2)), Color("4a4e52"))
+			ci.draw_rect(Rect2(c + Vector2(-12, 4), Vector2(3, 3)), Color("4a4e52"))
+			ci.draw_line(c + Vector2(10, 6), c + Vector2(12, -10), WOOD, 1.0)
+			fill(ci, PackedVector2Array([c + Vector2(12, -10), c + Vector2(13.5, -13), c + Vector2(13, -9)]), Color("c0c4c8"))
+		"festung":
+			shadow(ci, c, 28)
+			house(ci, c + Vector2(0, -2), 21, 16, 0, STONE.darkened(0.05), SLATE, false)
+			for k in 5:
+				var q := c + Vector2(-21 + k * 5, -18 + k * 2.5)
+				ci.draw_rect(Rect2(q + Vector2(-1.5, -3), Vector2(3, 3)), STONE.darkened(0.1))
+			tower(ci, c + Vector2(-20, 1), 6, 26, STONE, SLATE)
+			tower(ci, c + Vector2(20, 1), 6, 26, STONE, SLATE)
+			tower(ci, c + Vector2(0, -6), 8, 34, STONE, SLATE, team)
 		"lager":
 			shadow(ci, c, 24)
 			house(ci, c, 20, 13, 11, Color("c9a77a"), Color("8a5a3a"), true, false)
@@ -350,6 +375,21 @@ static func out_pile(ci: CanvasItem, p: Vector2, ware: String, count: int) -> vo
 	ci.draw_set_transform(Vector2.ZERO)
 
 
+## Soldat mit Helm, Speer und Schild in Teamfarbe. swing > 0 lässt den Speer stoßen.
+static func soldier(ci: CanvasItem, p: Vector2, team: Color, phase: float, swing := 0.0, facing := 1.0) -> void:
+	ellipse(ci, p + Vector2(0.5, 0.5), 2.8, 1.2, Color(0, 0, 0, 0.25))
+	var s := sin(phase)
+	ci.draw_line(p + Vector2(-0.8, -3), p + Vector2(-0.8 + s, 0), Color("3a3a3a"), 1.0)
+	ci.draw_line(p + Vector2(0.8, -3), p + Vector2(0.8 - s, 0), Color("3a3a3a"), 1.0)
+	ci.draw_rect(Rect2(p + Vector2(-1.8, -7), Vector2(3.6, 4.5)), team)
+	ci.draw_circle(p + Vector2(0, -8.5), 1.6, Color("e8c8a0"))
+	fill(ci, PackedVector2Array([p + Vector2(-2, -9), p + Vector2(0, -11.2), p + Vector2(2, -9)]), Color("8a9098"), false)
+	var tip := p + Vector2(facing * (5.0 + swing * 3.0), -9.0 + swing)
+	ci.draw_line(p + Vector2(facing * 1.5, -3), tip, Color("6b4528"), 1.0)
+	ci.draw_line(tip, tip + Vector2(facing * 1.5, -1), Color("d0d4d8"), 1.2)
+	ellipse(ci, p + Vector2(-facing * 2.2, -5), 1.4, 2.4, team.darkened(0.3))
+
+
 ## Siedler-Figur. phase treibt die Laufbewegung, ware wird über dem Kopf getragen.
 static func person(ci: CanvasItem, p: Vector2, shirt: Color, phase: float, ware := "", builder := false) -> void:
 	ellipse(ci, p + Vector2(0.5, 0.5), 2.5, 1.1, Color(0, 0, 0, 0.25))
@@ -424,6 +464,15 @@ static func ware_icon(ci: CanvasItem, ware: String, p: Vector2) -> void:
 				Color("e0d8c0"))
 			ci.draw_line(p + Vector2(-4, -1), p + Vector2(-1, 0), Color("6a5a8a"), 1.0)
 			ci.draw_line(p + Vector2(1, 0), p + Vector2(4, -1), Color("6a5a8a"), 1.0)
+		"waffe":
+			ci.draw_line(p + Vector2(-5, 6), p + Vector2(4, -5), Color("8a5a2e"), 1.5)
+			fill(ci, PackedVector2Array([p + Vector2(4, -5), p + Vector2(6, -8), p + Vector2(5, -3.5)]), Color("c0c4c8"))
+			ellipse(ci, p + Vector2(-2, 1), 3.5, 4.5, Color("b04030"))
+			ellipse(ci, p + Vector2(-2, 1), 1.2, 1.5, Color("d8b030"))
+		"soldat":
+			ci.draw_rect(Rect2(p + Vector2(-3, -1), Vector2(6, 6)), Color("2f6fd0"))
+			ci.draw_circle(p + Vector2(0, -3), 2.5, Color("e8c8a0"))
+			fill(ci, PackedVector2Array([p + Vector2(-3, -3.5), p + Vector2(0, -7), p + Vector2(3, -3.5)]), Color("8a9098"))
 		"siedler":
 			ci.draw_circle(p + Vector2(0, -4), 2.5, Color("e8c8a0"))
 			ci.draw_rect(Rect2(p + Vector2(-3.5, -1.5), Vector2(7, 6)), Color("3a6ab0"))

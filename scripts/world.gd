@@ -30,6 +30,13 @@ var _next_id := 1
 var _astar := AStarGrid2D.new()
 var _astar_dirty := true
 var settlers := 0
+var soldiers := 0                 # freie Soldaten in der Burg
+var troops: Array[Dictionary] = []  # laufende und kämpfende Soldaten
+var enemy_hq := -1
+
+const TROOP_SPEED := 1.6
+const ATTACK_RANGE := 16.0
+const MAX_ATTACKERS := 8
 var techs := {}        # erforschte Techniken
 var epoch := 0
 var knowledge := 0     # Wissen zum Erforschen
@@ -73,6 +80,8 @@ func generate(seed_value: int) -> void:
 	epoch = 0
 	knowledge = 0
 	settlers = Data.START_SETTLERS
+	soldiers = Data.START_SOLDIERS
+	troops.clear()
 	carriers.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -173,6 +182,7 @@ func _place_start(rng: RandomNumberGenerator) -> void:
 			tree[idx(o)] = rng.randi_range(1, 4)
 			trees += 1
 	hq_id = place("burg", best, true)
+	_place_enemy(rng, best)
 
 
 # --- Abfragen --------------------------------------------------------------
@@ -248,7 +258,7 @@ func door_owner(c: Vector2i) -> int:
 
 # --- Aktionen --------------------------------------------------------------
 
-func place(type: String, c: Vector2i, instant := false) -> int:
+func place(type: String, c: Vector2i, instant := false, team := 0) -> int:
 	var id := _next_id
 	_next_id += 1
 	var b := {"id": id, "type": type, "pos": c, "done": instant, "progress": 1.0 if instant else 0.0}
@@ -262,6 +272,11 @@ func place(type: String, c: Vector2i, instant := false) -> int:
 	b.timer = 0.0
 	b.made = 0
 	b.level = 1
+	b.team = team
+	b.soldiers = 0
+	b.sold_sent = 0
+	b.queue = []
+	b.duel = 0.0
 	# Betrieb: Eingangslager, fertige Waren an der Fahne, Arbeiter
 	b.input = {}
 	b.in_sent = {}
@@ -315,6 +330,9 @@ func remove_at(c: Vector2i, id := -1) -> String:
 		if id == hq_id:
 			return "Die Burg kann nicht abgerissen werden."
 		var b: Dictionary = buildings[id]
+		if b.team != 0:
+			return "Feindliche Gebäude kann man nur erobern."
+		soldiers += b.soldiers
 		if b.done:
 			var cost: Dictionary = Data.BUILDINGS[b.type].cost
 			for w in cost:
@@ -343,6 +361,9 @@ func remove_at(c: Vector2i, id := -1) -> String:
 				lonely = false
 		if lonely:
 			road[idx(d)] = 0
+		for t in troops:
+			if t.target == id and t.kind == "besetzen":
+				_send_home(t)
 		if b.done and Data.BUILDINGS[b.type].has("land"):
 			_recompute_land()
 		stock_changed.emit()
@@ -365,9 +386,13 @@ func update(delta: float) -> bool:
 		visual = true
 	if Production.grow_tick(self, delta):
 		visual = true
+	if _military(delta):
+		visual = true
 	for id in buildings:
 		var b: Dictionary = buildings[id]
 		var def: Dictionary = Data.BUILDINGS[b.type]
+		if b.team != 0:
+			continue
 		if b.done:
 			if Production.tick(self, b, delta):
 				visual = true
@@ -414,7 +439,7 @@ func path_from_storage(target: Vector2i) -> Array[Vector2i]:
 	var stores := {}
 	for id in buildings:
 		var b: Dictionary = buildings[id]
-		if b.done and Data.BUILDINGS[b.type].get("storage", false):
+		if b.done and b.team == 0 and Data.BUILDINGS[b.type].get("storage", false):
 			stores[door(b.pos)] = true
 	if stores.is_empty() or not is_road(target):
 		return []
@@ -445,7 +470,7 @@ func _dispatch() -> void:
 		if settlers <= 0:
 			return
 		var b: Dictionary = buildings[id]
-		if not has_road_link(b):
+		if b.team != 0 or not has_road_link(b):
 			continue
 		var def: Dictionary = Data.BUILDINGS[b.type]
 		var path: Array[Vector2i] = []
@@ -623,18 +648,50 @@ func _update_network() -> void:
 
 func _recompute_land() -> void:
 	land.fill(0)
+	var best := PackedFloat32Array()
+	best.resize(W * H)
+	best.fill(1e9)
 	for id in buildings:
 		var b: Dictionary = buildings[id]
 		var r: int = Data.BUILDINGS[b.type].get("land", 0)
-		if b.type == "wachturm":
-			r += int(bonus("tower", 0.0))
 		if r == 0 or not b.done:
 			continue
+		if b.type != "burg" and b.soldiers <= 0:
+			continue  # unbesetzte Türme halten kein Land
+		if b.type == "wachturm" and b.team == 0:
+			r += int(bonus("tower", 0.0))
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):
 				var o: Vector2i = b.pos + Vector2i(dx, dy)
-				if inside(o) and dx * dx + dy * dy <= r * r + r:
-					land[idx(o)] = 1
+				var d2 := dx * dx + dy * dy
+				if not inside(o) or d2 > r * r + r:
+					continue
+				var score := float(d2) / float(r * r)
+				if score < best[idx(o)]:
+					best[idx(o)] = score
+					land[idx(o)] = b.team + 1
+	# zivile Gebäude in fremdem Land brennen ab
+	for id in buildings.keys():
+		var b: Dictionary = buildings[id]
+		if id == hq_id or Data.BUILDINGS[b.type].has("military"):
+			continue
+		if land[idx(b.pos)] != b.team + 1:
+			for f in footprint(b.type, b.pos):
+				bmap[idx(f)] = -1
+			buildings.erase(id)
+			_recall_carriers(id)
+			if b.team == 0:
+				settlers += int(b.get("worker", false)) + int(not b.done and b.get("builder", false))
+				message.emit("%s ist an den Feind gefallen." % Data.BUILDINGS[b.type].name)
+	# Wege in fremdem Land verschwinden
+	for i in W * H:
+		if road[i] == 1 and land[i] != 1 and bmap[i] == -1:
+			var keep := false
+			for id in buildings:
+				if idx(door(buildings[id].pos)) == i:
+					keep = true
+			if not keep:
+				road[i] = 0
 
 
 ## Test-Abkürzung (#demo): kleine Siedlung mit Wegen anlegen.
@@ -749,3 +806,236 @@ func upgrade(id: int) -> String:
 	stock_changed.emit()
 	objects_changed.emit()
 	return "%s %s ausgebaut." % [Data.BUILDINGS[b.type].name, up.to]
+
+
+# --- Militär ---------------------------------------------------------------
+
+func _place_enemy(rng: RandomNumberGenerator, player: Vector2i) -> void:
+	var best := NONE
+	var best_score := -1.0
+	for y in range(6, H - 6):
+		for x in range(6, W - 6):
+			var c := Vector2i(x, y)
+			var d := Vector2(c).distance_to(Vector2(player))
+			if d < 22.0:
+				continue
+			var ok := true
+			var meadow := 0
+			for dy in range(-4, 5):
+				for dx in range(-4, 5):
+					var t := terrain[idx(c + Vector2i(dx, dy))]
+					if absi(dx) <= 2 and absi(dy) <= 2 and t != Data.WIESE:
+						ok = false
+					meadow += int(t == Data.WIESE)
+			var score := meadow + d * 0.5
+			if ok and score > best_score:
+				best_score = score
+				best = c
+	if best == NONE:
+		return
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			tree[idx(best + Vector2i(dx, dy))] = 0
+			rock[idx(best + Vector2i(dx, dy))] = 0
+	enemy_hq = place("burg", best, true, 1)
+	buildings[enemy_hq].soldiers = Data.ENEMY_GARRISON.burg
+	# zwei Wachtürme Richtung Spieler, leicht versetzt
+	var dir := (Vector2(player) - Vector2(best)).normalized()
+	for ang in [-0.7, 0.7]:
+		for dist in [7.0, 6.0, 8.0, 5.0]:
+			var c := best + Vector2i((dir.rotated(ang) * dist).round())
+			if _free_for_enemy(c):
+				var id := place("wachturm", c, true, 1)
+				buildings[id].soldiers = Data.ENEMY_GARRISON.wachturm
+				break
+	_recompute_land()
+
+
+func _free_for_enemy(c: Vector2i) -> bool:
+	for t in [c, door(c)]:
+		if not inside(t):
+			return false
+		var i := idx(t)
+		if terrain[i] != Data.WIESE or bmap[i] != -1 or road[i] == 1:
+			return false
+		tree[i] = 0
+		rock[i] = 0
+	return true
+
+
+func strength(team: int) -> float:
+	return bonus("soldier") if team == 0 else 1.0
+
+
+func capacity(b: Dictionary) -> int:
+	return Data.BUILDINGS[b.type].get("military", 0)
+
+
+func _troop(kind: String, from: Vector2i, to: Vector2i, target: int, team: int) -> void:
+	troops.append({"kind": kind, "pos": Vector2(from), "to": to, "target": target, "team": team,
+		"state": "laufen", "str": strength(team)})
+	stock_changed.emit()
+
+
+func _send_home(t: Dictionary) -> void:
+	t.kind = "heim"
+	t.state = "laufen"
+	t.to = door(buildings[hq_id].pos)
+
+
+func _military(delta: float) -> bool:
+	var visual := false
+	var hq_door := door(buildings[hq_id].pos)
+	# eigene Türme besetzen
+	for id in buildings:
+		var b: Dictionary = buildings[id]
+		if b.team != 0 or not b.done or id == hq_id or soldiers <= 0:
+			continue
+		if capacity(b) > 0 and b.soldiers + b.sold_sent < capacity(b):
+			soldiers -= 1
+			b.sold_sent += 1
+			_troop("besetzen", hq_door, door(b.pos), id, 0)
+	# laufen
+	for t in troops.duplicate():
+		if t.state != "laufen":
+			continue
+		var to := Vector2(t.to)
+		var step := TROOP_SPEED * delta
+		if t.pos.distance_to(to) > step:
+			t.pos += (to - t.pos).normalized() * step
+			continue
+		t.pos = to
+		var b: Dictionary = buildings.get(t.target, {})
+		match t.kind:
+			"heim":
+				soldiers += 1
+				troops.erase(t)
+				stock_changed.emit()
+			"besetzen":
+				if not b.is_empty() and b.team == t.team and b.soldiers < capacity(b):
+					b.soldiers += 1
+					b.sold_sent = maxi(0, b.sold_sent - 1)
+					troops.erase(t)
+					if b.soldiers == 1:
+						_recompute_land()
+						_changed()
+				else:
+					if not b.is_empty():
+						b.sold_sent = maxi(0, b.sold_sent - 1)
+					_send_home(t)
+			"angriff":
+				if b.is_empty():
+					_send_home(t)
+				elif b.team == t.team:
+					if b.soldiers < capacity(b):
+						b.soldiers += 1
+						troops.erase(t)
+					else:
+						_send_home(t)
+				else:
+					t.state = "kampf"
+					b.queue.append(t)
+	# kämpfen
+	for id in buildings.keys():
+		if buildings.has(id) and not buildings[id].queue.is_empty():
+			if _fight(buildings[id], delta):
+				visual = true
+	return visual
+
+
+func _fight(b: Dictionary, delta: float) -> bool:
+	var d := Vector2(door(b.pos))
+	for k in b.queue.size():
+		b.queue[k].pos = d + Vector2(-0.45 - k * 0.35, 0.45 + k * 0.35)
+	b.duel += delta
+	if b.duel < 1.6:
+		return false
+	b.duel = 0.0
+	var t: Dictionary = b.queue[0]
+	if b.soldiers <= 0:
+		_capture(b, t)
+		return true
+	var sa: float = t.str
+	var sd := strength(b.team)
+	if randf() < sa / (sa + sd):
+		b.soldiers -= 1
+	else:
+		b.queue.pop_front()
+		troops.erase(t)
+		if b.queue.is_empty() and t.team == 0:
+			message.emit("Der Angriff auf %s ist gescheitert." % Data.BUILDINGS[b.type].name)
+	return false
+
+
+func _capture(b: Dictionary, t: Dictionary) -> void:
+	var name: String = Data.BUILDINGS[b.type].name
+	b.team = t.team
+	b.soldiers = 1
+	b.sold_sent = 0
+	troops.erase(t)
+	b.queue.pop_front()
+	for o in b.queue:
+		if b.soldiers < capacity(b):
+			b.soldiers += 1
+			troops.erase(o)
+		else:
+			o.state = "laufen"
+			_send_home(o)
+	b.queue.clear()
+	if t.team == 0:
+		message.emit("Sieg! Die feindliche Burg ist erobert!" if b.type == "burg" else "%s erobert!" % name)
+	_recompute_land()
+	_changed()
+	stock_changed.emit()
+
+
+## Wie viele eigene Soldaten einen Angriff auf das Gebäude starten könnten.
+func attackers_for(target: int) -> int:
+	return _gather_attackers(target, false)
+
+
+func attack(target: int) -> String:
+	var b: Dictionary = buildings.get(target, {})
+	if b.is_empty() or b.team == 0:
+		return ""
+	var n := _gather_attackers(target, true)
+	if n == 0:
+		return "Keine Soldaten in Reichweite. Baue Wachtürme näher heran."
+	return "%d Soldaten ziehen in den Kampf!" % n
+
+
+func _gather_attackers(target: int, send: bool) -> int:
+	var b: Dictionary = buildings[target]
+	var tdoor := door(b.pos)
+	var n := 0
+	var hq: Dictionary = buildings[hq_id]
+	if Vector2(hq.pos).distance_to(Vector2(b.pos)) <= ATTACK_RANGE:
+		var k := mini(soldiers, MAX_ATTACKERS)
+		n += k
+		if send:
+			for i in k:
+				soldiers -= 1
+				_troop("angriff", door(hq.pos), tdoor, target, 0)
+	for id in buildings:
+		var o: Dictionary = buildings[id]
+		if n >= MAX_ATTACKERS or id == hq_id or o.team != 0 or not o.done or capacity(o) == 0:
+			continue
+		if Vector2(o.pos).distance_to(Vector2(b.pos)) > ATTACK_RANGE:
+			continue
+		var k := mini(o.soldiers - 1, MAX_ATTACKERS - n)
+		if k <= 0:
+			continue
+		n += k
+		if send:
+			for i in k:
+				o.soldiers -= 1
+				_troop("angriff", door(o.pos), tdoor, target, 0)
+	return n
+
+
+func army() -> int:
+	var n := soldiers + troops.filter(func(t: Dictionary) -> bool: return t.team == 0).size()
+	for id in buildings:
+		if buildings[id].team == 0 and id != hq_id:
+			n += buildings[id].soldiers
+	return n

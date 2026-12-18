@@ -52,7 +52,11 @@ static func _process(w: World, b: Dictionary, def: Dictionary, delta: float) -> 
 	if b.state == "verarbeiten":
 		b.timer += delta * w.work_speed(b)
 		if b.timer >= def.work:
-			if def.makes == "wissen":
+			if def.makes == "soldat":
+				var hq: Dictionary = w.buildings[w.hq_id]
+				w._troop("heim", w.door(b.pos), w.door(hq.pos), -1, 0)
+				w.message.emit("Ein neuer Soldat ist ausgebildet.")
+			elif def.makes == "wissen":
 				w.knowledge += 1
 				w.stock_changed.emit()
 				w.research_changed.emit()
@@ -68,6 +72,11 @@ static func _process(w: World, b: Dictionary, def: Dictionary, delta: float) -> 
 		if b.input.get(k, 0) < inputs[k]:
 			b.note = "Wartet auf %s." % Data.WARE_NAMES[k]
 			return false
+	if def.makes == "soldat":
+		if w.settlers <= 0:
+			b.note = "Kein freier Siedler zum Ausbilden."
+			return false
+		w.settlers -= 1
 	for k in inputs:
 		b.input[k] -= inputs[k]
 	b.note = ""

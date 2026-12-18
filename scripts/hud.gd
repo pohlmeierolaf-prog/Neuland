@@ -14,6 +14,8 @@ var _era_label: Label
 var _knowledge_label: Label
 var _iron_nodes: Array[Control] = []
 var _upgrade_btn: Button
+var _attack_btn: Button
+var _soldier_label: Label
 var _info_id := -1
 var _research_panel: PanelContainer
 var _research_title: Label
@@ -120,6 +122,12 @@ func _build_top_bar() -> void:
 	_settler_label = Label.new()
 	_settler_label.tooltip_text = "Siedler: frei / gesamt"
 	hb.add_child(_settler_label)
+	var so := WareIcon.new()
+	so.ware = "soldat"
+	hb.add_child(so)
+	_soldier_label = Label.new()
+	_soldier_label.tooltip_text = "Soldaten: frei in der Burg / gesamt"
+	hb.add_child(_soldier_label)
 	var ki := WareIcon.new()
 	ki.ware = "wissen"
 	hb.add_child(ki)
@@ -227,6 +235,9 @@ func _build_info() -> void:
 	_upgrade_btn = Button.new()
 	_upgrade_btn.pressed.connect(func() -> void: toast(world.upgrade(_info_id)))
 	vb.add_child(_upgrade_btn)
+	_attack_btn = Button.new()
+	_attack_btn.pressed.connect(func() -> void: toast(world.attack(_info_id)))
+	vb.add_child(_attack_btn)
 
 
 func _build_research() -> void:
@@ -330,6 +341,7 @@ func refresh_stock() -> void:
 	if _settler_label:
 		_settler_label.text = "%d / %d" % [world.settlers, world.population()]
 	_knowledge_label.text = str(world.knowledge)
+	_soldier_label.text = "%d / %d" % [world.soldiers, world.army()]
 	_era_label.text = "· " + Data.EPOCHS[world.epoch]
 	for n in _iron_nodes:
 		n.visible = world.epoch >= 2
@@ -360,6 +372,19 @@ func show_info(b: Dictionary) -> void:
 	_info_id = b.id
 	var def: Dictionary = Data.BUILDINGS[b.type]
 	var status := ""
+	_attack_btn.visible = false
+	if b.team != 0:
+		_upgrade_btn.visible = false
+		var n := world.attackers_for(b.id)
+		_info_label.text = "Feindlich: %s\nBesatzung: %d Soldaten" % [def.name, b.soldiers]
+		if not b.queue.is_empty():
+			_info_label.text += "\nKampf tobt!"
+		_attack_btn.visible = true
+		_attack_btn.text = "Angreifen (%d Soldaten bereit)" % n if n > 0 else "Keine Soldaten in Reichweite"
+		_attack_btn.disabled = n == 0
+		_info_panel.visible = true
+		_info_panel.reset_size()
+		return
 	if b.done:
 		status = _done_status(b, def)
 	elif not world.has_road_link(b):
@@ -394,6 +419,11 @@ func show_info(b: Dictionary) -> void:
 
 
 func _done_status(b: Dictionary, def: Dictionary) -> String:
+	if b.id == world.hq_id:
+		return "Lager deiner Waren. Freie Soldaten: %d" % world.soldiers
+	if world.capacity(b) > 0:
+		return "Besatzung: %d von %d Soldaten%s" % [b.soldiers, world.capacity(b),
+			"" if b.soldiers > 0 else "\nOhne Besatzung hält er kein Land."]
 	if def.get("storage", false):
 		return "Lager deiner Waren."
 	var lines: Array[String] = []
@@ -413,7 +443,7 @@ func _done_status(b: Dictionary, def: Dictionary) -> String:
 		lines.append("Vorrat: " + ", ".join(parts))
 	if def.get("worker", false):
 		lines.append("Tempo: %d %%" % roundi(world.work_speed(b) * 100))
-	if def.has("makes") and def.makes != "wissen":
+	if def.has("makes") and def.makes != "wissen" and def.makes != "soldat":
 		lines.append("Fertig an der Fahne: %d %s" % [b.out, Data.WARE_NAMES[def.makes]])
 	if b.note != "":
 		lines.append(b.note)

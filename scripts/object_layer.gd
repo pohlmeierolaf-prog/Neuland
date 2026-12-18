@@ -29,11 +29,11 @@ func _draw() -> void:
 			var id: int = w.bmap[i]
 			if id != -1 and w.buildings[id].pos == c:
 				var b: Dictionary = w.buildings[id]
-				Art.building(self, b.type, p, b.progress, team, 0.0, b.level)
+				Art.building(self, b.type, p, b.progress, Data.TEAM_COLORS[b.team], 0.0, b.level)
 				if not b.done:
 					Art.site_materials(self, p, Data.BUILDINGS[b.type].size == 2, b.arrived)
 			if doors.has(c):
-				Art.flag(self, p + Vector2(2, 1), team)
 				var ob: Dictionary = w.buildings[doors[c]]
+				Art.flag(self, p + Vector2(2, 1), Data.TEAM_COLORS[ob.team])
 				if ob.done and ob.out > 0:
 					Art.out_pile(self, p, Data.BUILDINGS[ob.type].makes, ob.out)

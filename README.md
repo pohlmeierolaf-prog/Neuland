@@ -8,5 +8,5 @@ und entwickle dein Volk durch Forschung von der Holz- bis zur Dampfzeit.
 **Steuerung:** Karte ziehen zum Verschieben, Mausrad/Zwei-Finger-Zoom oder +/–, WASD/Pfeiltasten.
 Unten: Bauen, Weg, Abreißen. Rechtsklick oder Esc bricht ab.
 
-Stand: Meilenstein 4 – Forschung mit 4 Epochen und 20 Techniken, Gebäude-Ausbau, Bergbau und Eisen.
+Stand: Meilenstein 5 – Soldaten, Kaserne, besetzte Wachtürme, feindliches Volk und Eroberung.
 Oben rechts gibt es einen Vollbild-Knopf.

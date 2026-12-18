@@ -23,7 +23,10 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
 4. ✅ Forschung (`Data.TECHS`, 20 Techniken in 4 Epochen, `World.research`), Wissen aus dem Gelehrtenhaus, Gebäude mit
    `"tech"` gesperrt, Boni (`World.bonus`, `work_speed`), Ausbau Stufe 2/3 (`Data.UPGRADES`, `Art.level` färbt Häuser),
    Eisenzeit: Erz-/Kohlemine am Berg, Schmelzhütte → Eisen
-5. Soldaten, Wachtürme, Eroberung
+5. ✅ Militär (Abschnitt „Militär“ in `world.gd`): Soldaten-Vorrat `World.soldiers`, Besatzung `b.soldiers` (Türme
+   halten nur besetzt Land), `troops` laufen querfeldein, Zweikämpfe an der Tür (`_fight`, Stärke `strength()`),
+   Eroberung `_capture`, Land je Team (`land` 1 = Spieler, 2 = Feind), zivile Gebäude in fremdem Land brennen ab.
+   Kaserne + Waffenschmied (Befestigung), Festung (Kriegskunst). Feind (Team 1) wird bei der Kartenerzeugung gesetzt (passiv).
 6. Computer-Gegner
 7. Speichern, Ziele, Feinschliff
 

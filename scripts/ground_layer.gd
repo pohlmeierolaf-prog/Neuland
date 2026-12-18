@@ -61,18 +61,19 @@ func _draw_roads() -> void:
 
 func _draw_border() -> void:
 	var w := world
-	var team: Color = Data.TEAM_COLORS[0]
 	var sides := {Vector2i(1, 0): [Vector2(16, 0), Vector2(0, 8)], Vector2i(-1, 0): [Vector2(-16, 0), Vector2(0, -8)],
 		Vector2i(0, 1): [Vector2(0, 8), Vector2(-16, 0)], Vector2i(0, -1): [Vector2(0, -8), Vector2(16, 0)]}
 	for y in World.H:
 		for x in World.W:
-			if w.land[y * World.W + x] != 1:
+			var own: int = w.land[y * World.W + x]
+			if own == 0:
 				continue
+			var team: Color = Data.TEAM_COLORS[own - 1]
 			var c := Vector2i(x, y)
 			var p := Iso.to_screen(Vector2(c))
 			for d in sides:
 				var o: Vector2i = c + d
-				if w.inside(o) and w.land[w.idx(o)] == 1:
+				if w.inside(o) and w.land[w.idx(o)] == own:
 					continue
 				var m: Vector2 = p + (sides[d][0] + sides[d][1]) * 0.5
 				draw_circle(m, 2.2, Color(0, 0, 0, 0.4))

@@ -25,13 +25,27 @@ func _draw() -> void:
 		var b := Iso.to_screen(Vector2(path[mini(c.i + 1, path.size() - 1)]))
 		var p := a.lerp(b, c.f)
 		items.append([p.y, p, c])
+	for t in w.troops:
+		var p := Iso.to_screen(t.pos)
+		items.append([p.y, p, t])
 	items.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
 	for it in items:
 		var c: Dictionary = it[2]
+		if c.has("team"):
+			var fighting: bool = c.state == "kampf"
+			var swing := absf(sin(_t * 7.0)) if fighting else 0.0
+			Art.soldier(self, it[1], Data.TEAM_COLORS[c.team], 0.0 if fighting else _t * 9.0 + it[1].x, swing)
+			continue
 		var builder: bool = c.kind == "bauarbeiter"
 		Art.person(self, it[1], BUILDER_SHIRT if builder else CARRIER_SHIRT, _t * 9.0 + it[1].x, c.ware, builder)
 	for id in w.buildings:
 		var b: Dictionary = w.buildings[id]
+		if not b.queue.is_empty() and b.soldiers > 0:
+			# Verteidiger tritt vor die Tür
+			var dp := Iso.to_screen(Vector2(w.door(b.pos))) + Vector2(5, -1)
+			Art.soldier(self, dp, Data.TEAM_COLORS[b.team], 0.0, absf(cos(_t * 7.0)), -1.0)
+			if fmod(_t, 0.8) < 0.15:
+				draw_circle(dp + Vector2(-4, -8), 2.0, Color(1, 1, 0.8, 0.8))
 		if b.done and b.worker and b.state in ["hin", "arbeiten", "zurueck"]:
 			var wp := Iso.to_screen(b.wpos)
 			var moving: bool = b.state != "arbeiten"
