@@ -1,0 +1,32 @@
+class_name ObjectLayer
+extends Node2D
+## Alles mit Höhe (Bäume, Felsen, Berge, Gebäude, Fahnen), von hinten nach vorne gezeichnet.
+
+var world: World
+
+
+func _draw() -> void:
+	var w := world
+	var team: Color = Data.TEAM_COLORS[0]
+	var doors := {}
+	for id in w.buildings:
+		doors[w.door(w.buildings[id].pos)] = true
+	for d in World.W + World.H - 1:
+		for x in range(maxi(0, d - World.H + 1), mini(World.W - 1, d) + 1):
+			var y := d - x
+			var c := Vector2i(x, y)
+			var i := y * World.W + x
+			var p := Iso.to_screen(Vector2(c))
+			var h := Iso.rnd(x, y)
+			if w.terrain[i] == Data.BERG:
+				Art.mountain(self, p, h)
+			elif w.tree[i] > 0:
+				Art.tree(self, p, w.tree[i], h)
+			elif w.rock[i] > 0:
+				Art.rock(self, p, w.rock[i], h)
+			var id: int = w.bmap[i]
+			if id != -1 and w.buildings[id].pos == c:
+				var b: Dictionary = w.buildings[id]
+				Art.building(self, b.type, p, b.progress, team)
+			if doors.has(c):
+				Art.flag(self, p + Vector2(2, 1), team)

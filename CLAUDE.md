@@ -1,0 +1,44 @@
+# Neuland – Projektnotizen für Claude
+
+Gemütliches Aufbau-Strategiespiel (Godot 4.4.1, GDScript) im Stil klassischer Siedlungs-Wuselspiele, mit Forschung.
+Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figuren, Grafiken oder Welten aus bestehenden Spielen.
+
+## Design-Entscheidungen
+- Schräge Ansicht von oben (Rauten-Kacheln 32×16), Karte frei verschiebbar/zoombar. Basisauflösung 640×360, Querformat.
+- Sichtbare Träger tragen jede Ware über Wege. Gebäude: klein (1 Kachel) oder groß (2×2), Fahne/Tür eine Kachel darunter (`World.door`).
+- Ein Volk für alle; Spieler und Computer-Gegner unterscheiden sich nur in der Farbe (`Data.TEAM_COLORS`).
+- Kampf: Kasernen → Soldaten, Wachtürme erweitern Gebiet, gegnerische Türme erobern. Gegner: Computer-Volk.
+- Forschung: 4 Epochen (Holz, Stein, Eisen, Dampf), ~20 Techniken, Gebäude-Aufwertungen.
+- Lange Partien (mehrere Stunden) → Speichern wichtig.
+- Ziel: Browser (GitHub Pages, Single-Thread-Web-Export). Android später aus demselben Code.
+
+## Meilensteine
+1. ✅ Karte (Zufallsgelände mit Wasser, Sand, Wiese, Berg, Wald, Felsen), Kamera (ziehen, Rad/Pinch-Zoom, WASD),
+   Gebiet mit Grenzsteinen, Gebäude setzen (Bauplatz-Marker), Wege (A*), Abreißen, Baustellen wachsen bei Wegverbindung, Web-Deploy
+2. Träger und Warenfluss (Material wird zur Baustelle getragen statt Bauzeit), Lager
+3. Produktionsketten (Holz, Stein, Nahrung, Werkzeug), Arbeiter laufen sichtbar
+4. Forschung und Epochen, Gebäude-Aufwertungen
+5. Soldaten, Wachtürme, Eroberung
+6. Computer-Gegner
+7. Speichern, Ziele, Feinschliff
+
+## Sicherheit
+- Workflow: Godot-Downloads per SHA-512 geprüft, Schreibrechte nur im Deploy-Job.
+- Speichern: nur JSON/einfache Daten, beim Laden validieren, keine Objekt-Deserialisierung.
+
+## Arbeitsweise (Volumen sparen – Nutzer hat begrenztes Budget)
+- Ein Meilenstein pro Sitzung, danach committen und stoppen.
+- Grafik nur per Code (`_draw`), keine Asset-Pipelines. Inhalte als Daten in `scripts/data.gd`.
+- Prüfen: `godot --headless --import`, dann Web-Export + kurzer Playwright-Test – sparsam mit Screenshots.
+  Kamera startet zentriert auf der Burg, Zoom 1,6: Kachel-Versatz (dx,dy) zur Burg ≙ Bildschirm
+  ((dx−dy)·16, (dx+dy)·8) × 3,2 bei 1280×720.
+- Polygone immer über `Art.fill()` zeichnen (fängt ungültige Vielecke ab).
+- Schrift kennt keine Sonderzeichen wie ✕ oder │ – nur normale Zeichen verwenden.
+- Eingabe: ein Finger = emulierte Maus (ziehen = verschieben, tippen = Aktion), zwei Finger = Pinch-Zoom.
+
+## Aufbau
+- `scripts/main.gd` – Szene, Kamera, Eingabe, Werkzeug-Modi (Bauen/Weg/Abreißen)
+- `scripts/world.gd` – Spielzustand, Kartenerzeugung, Bauregeln, Wegsuche, Gebiet
+- `scripts/data.gd` – Gelände, Waren, Gebäude · `scripts/iso.gd` – Koordinaten
+- `scripts/art.gd` – alle Zeichnungen · `ground_layer.gd`, `object_layer.gd` (nach Tiefe sortiert), `overlay.gd` (Marker, Animationen)
+- `scripts/hud.gd` – Oberfläche (Theme, Leisten, Baumenü, Infotafel)
