@@ -153,8 +153,10 @@ static func from_dict(w: World, d: Dictionary) -> String:
 			return "Spielstand ist beschädigt."
 	if typeof(d.get("buildings")) != TYPE_ARRAY or d.buildings.size() > 2000:
 		return "Spielstand ist beschädigt."
-	# Gebäude vorab prüfen
+	# Gebäude vorab prüfen: bekannter Typ, Werte im Rahmen, ganz auf der Karte, keine Überlappung
 	var blist := []
+	var used := {}
+	var seen_ids := {}
 	for e in d.buildings:
 		if typeof(e) != TYPE_DICTIONARY or typeof(e.get("type")) != TYPE_STRING or not Data.BUILDINGS.has(e.type):
 			return "Spielstand enthält ein unbekanntes Gebäude."
@@ -169,6 +171,22 @@ static func from_dict(w: World, d: Dictionary) -> String:
 		var arrived = _wares(e.get("arrived", {}), Data.WARE_ORDER)
 		if input == null or arrived == null or typeof(e.get("done")) != TYPE_BOOL or typeof(e.get("worker")) != TYPE_BOOL:
 			return "Spielstand ist beschädigt (Gebäude)."
+		var pos := Vector2i(int(vals.x), int(vals.y))
+		var tiles: Array[Vector2i] = [pos + Vector2i(1, 1)]
+		tiles.append(pos)
+		if Data.BUILDINGS[e.type].size == 2:
+			tiles.append_array([pos + Vector2i(-1, 0), pos + Vector2i(0, -1), pos + Vector2i(-1, -1)])
+		for t in tiles:
+			var is_door := t == pos + Vector2i(1, 1)
+			if t.x < 0 or t.y < 0 or t.x >= World.W or t.y >= World.H:
+				return "Spielstand ist beschädigt (Gebäude außerhalb der Karte)."
+			if not is_door:
+				if used.has(t):
+					return "Spielstand ist beschädigt (Gebäude überlappen)."
+				used[t] = true
+		if seen_ids.has(int(vals.id)):
+			return "Spielstand ist beschädigt (doppelte Gebäude-Nummer)."
+		seen_ids[int(vals.id)] = true
 		vals.type = e.type
 		vals.done = e.done
 		vals.worker = e.worker
@@ -232,8 +250,10 @@ static func from_dict(w: World, d: Dictionary) -> String:
 	w.hq_id = ids.get(int(hq_old), -1) if hq_old != null else -1
 	w.enemy_hq = ids.get(int(enemy_old), -1) if enemy_old != null else -1
 	w.loading = false
-	if w.hq_id == -1 or w.buildings[w.hq_id].type != "burg":
+	if w.hq_id == -1 or w.buildings[w.hq_id].type != "burg" or w.buildings[w.hq_id].team != 0:
 		return "Spielstand ist beschädigt (keine Burg)."
+	if w.enemy_hq != -1 and w.buildings[w.enemy_hq].type != "burg":
+		return "Spielstand ist beschädigt (feindliche Burg)."
 	w.road = road_v
 	w.stock = Data.START_STOCK.duplicate()
 	for k in stock_v:

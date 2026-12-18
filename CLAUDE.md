@@ -38,6 +38,11 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
 ## Sicherheit
 - Workflow: Godot-Downloads per SHA-512 geprüft, Schreibrechte nur im Deploy-Job.
 - Speichern: nur JSON/einfache Daten, beim Laden validieren, keine Objekt-Deserialisierung.
+  Geprüft: Typen, Wertebereiche, Gebäude ganz auf der Karte, keine Überlappung, eindeutige IDs, Burg = Team 0.
+- Content-Security-Policy per `html/head_include` (export_presets.cfg): nur eigene Herkunft, `connect-src 'self'`
+  (keine Verbindungen nach außen), dazu `referrer: no-referrer`. Nach Änderungen im Browser auf CSP-Meldungen prüfen.
+- Keine externen Dienste, keine Tracker, keine personenbezogenen Daten. Commits nur mit noreply-Adresse.
+- `JavaScriptBridge.eval` nur mit festen Texten, nie mit Daten aus Spielstand oder Adresse zusammensetzen.
 
 ## Arbeitsweise (Volumen sparen – Nutzer hat begrenztes Budget)
 - Ein Meilenstein pro Sitzung, danach committen und stoppen.
