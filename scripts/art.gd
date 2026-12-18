@@ -191,6 +191,20 @@ static func building(ci: CanvasItem, type: String, p: Vector2, progress := 1.0, 
 			house(ci, c, 10, 8, 7, Color("d8c8a0"), Color("6a8aa0"))
 			ci.draw_line(c + Vector2(9, 4), c + Vector2(14, -8), Color("6b4528"), 1.0)
 			ci.draw_line(c + Vector2(14, -8), c + Vector2(15, 2), Color("dddddd", 0.8), 1.0)
+		"lager":
+			shadow(ci, c, 24)
+			house(ci, c, 20, 13, 11, Color("c9a77a"), Color("8a5a3a"), true, false)
+			var m := c + Vector2(-10, 5)
+			fill(ci, PackedVector2Array([m + Vector2(-4, -2), m + Vector2(4, 2), m + Vector2(4, -8), m + Vector2(-4, -12)]),
+				Color("5a3a20"))
+			ci.draw_line(m + Vector2(-4, -2), m + Vector2(4, -8), Color("8a6a40"), 1.0)
+			ci.draw_line(m + Vector2(-4, -12), m + Vector2(4, 2), Color("8a6a40"), 1.0)
+			woodpile(ci, c + Vector2(14, 6))
+		"wohnhaus":
+			shadow(ci, c, 12)
+			house(ci, c, 10, 10, 8, WALL, TILE_ROOF)
+			ci.draw_rect(Rect2(c + Vector2(-8, -3), Vector2(4, 1.5)), Color("c84a6a"))
+			ci.draw_circle(c + Vector2(-7, -4), 1.0, Color("f0d040"))
 		"wachturm":
 			shadow(ci, c, 9)
 			tower(ci, c, 6, 24, STONE, TILE_ROOF, team)
@@ -214,6 +228,38 @@ static func _site(ci: CanvasItem, c: Vector2, hw: float, progress: float) -> voi
 		ci.draw_rect(Rect2(c + Vector2(-hw - 4 + k, hh - 2 - k * 1.5), Vector2(7, 1.5)), Color("d0a868"))
 
 
+## Materialstapel auf der Baustelle.
+static func site_materials(ci: CanvasItem, p: Vector2, big: bool, arrived: Dictionary) -> void:
+	var c := p + (Vector2(0, -8) if big else Vector2.ZERO)
+	var hw := 22.0 if big else 11.0
+	var boards: int = arrived.get("bretter", 0)
+	for k in boards:
+		ci.draw_rect(Rect2(c + Vector2(hw - 4, 2 - k * 1.6), Vector2(8, 1.4)), Color("d9b07a").darkened((k % 2) * 0.15))
+	var stones: int = arrived.get("stein", 0)
+	for k in stones:
+		var q := c + Vector2(-hw + 2 + (k % 3) * 3, 4 - (k / 3) * 2.5)
+		ci.draw_circle(q, 1.9, OUTLINE)
+		ci.draw_circle(q, 1.4, Color("a8a49c"))
+
+
+## Siedler-Figur. phase treibt die Laufbewegung, ware wird über dem Kopf getragen.
+static func person(ci: CanvasItem, p: Vector2, shirt: Color, phase: float, ware := "", builder := false) -> void:
+	ellipse(ci, p + Vector2(0.5, 0.5), 2.5, 1.1, Color(0, 0, 0, 0.25))
+	var s := sin(phase)
+	ci.draw_line(p + Vector2(-0.8, -3), p + Vector2(-0.8 + s, 0), Color("4a3a2a"), 1.0)
+	ci.draw_line(p + Vector2(0.8, -3), p + Vector2(0.8 - s, 0), Color("4a3a2a"), 1.0)
+	var bob := absf(s) * 0.5
+	ci.draw_rect(Rect2(p + Vector2(-1.6, -6.5 - bob), Vector2(3.2, 4)), shirt)
+	ci.draw_circle(p + Vector2(0, -8 - bob), 1.5, Color("e8c8a0"))
+	ci.draw_rect(Rect2(p + Vector2(-1.7, -9.8 - bob), Vector2(3.4, 1.2)), Color("8a5a2e") if not builder else Color("d8b030"))
+	if builder:
+		ci.draw_line(p + Vector2(1.5, -5 - bob), p + Vector2(3.5, -7 - bob), Color("5a3a20"), 1.0)
+	if ware != "":
+		ci.draw_set_transform(p + Vector2(0, -12.5 - bob), 0.0, Vector2(0.5, 0.5))
+		ware_icon(ci, ware, Vector2.ZERO)
+		ci.draw_set_transform(Vector2.ZERO)
+
+
 # --- Symbole ---------------------------------------------------------------
 
 static func ware_icon(ci: CanvasItem, ware: String, p: Vector2) -> void:
@@ -226,6 +272,9 @@ static func ware_icon(ci: CanvasItem, ware: String, p: Vector2) -> void:
 		"bretter":
 			for k in 3:
 				ci.draw_rect(Rect2(p + Vector2(-6, -5 + k * 3), Vector2(12, 2.2)), Color("d9b07a").darkened(k * 0.1))
+		"siedler":
+			ci.draw_circle(p + Vector2(0, -4), 2.5, Color("e8c8a0"))
+			ci.draw_rect(Rect2(p + Vector2(-3.5, -1.5), Vector2(7, 6)), Color("3a6ab0"))
 		"stein":
 			fill(ci, PackedVector2Array([p + Vector2(-6, 3), p + Vector2(-4, -3), p + Vector2(1, -5), p + Vector2(6, -1),
 				p + Vector2(5, 3)]), Color("9a968e"))

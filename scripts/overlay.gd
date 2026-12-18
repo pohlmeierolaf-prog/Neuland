@@ -28,12 +28,7 @@ func _draw() -> void:
 				var f := fmod(_t * 0.4 + k / 3.0 + id * 0.13, 1.0)
 				draw_circle(ch + Vector2(sin(f * 5.0 + id) * 2.0 + f * 4.0, -f * 14.0), 1.5 + f * 2.5,
 					Color(0.85, 0.85, 0.85, 0.5 * (1.0 - f)))
-		elif not b.done and w.has_road_link(b):
-			var bob := absf(sin(_t * 6.0 + id))
-			var q := p + Vector2(-8, 6)
-			draw_line(q, q + Vector2(0, -5), Color("3a5a9a"), 2.0)
-			draw_circle(q + Vector2(0, -6), 1.5, Color("e8c8a0"))
-			draw_line(q + Vector2(0, -4), q + Vector2(3, -6 + bob * 3.0), Color("5a3a20"), 1.0)
+
 	if m.mode == m.Mode.PLACE:
 		for c in markers:
 			var dia := Iso.diamond(Vector2(c), 5)

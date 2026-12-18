@@ -15,8 +15,9 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
 ## Meilensteine
 1. ✅ Karte (Zufallsgelände mit Wasser, Sand, Wiese, Berg, Wald, Felsen), Kamera (ziehen, Rad/Pinch-Zoom, WASD),
    Gebiet mit Grenzsteinen, Gebäude setzen (Bauplatz-Marker), Wege (A*), Abreißen, Baustellen wachsen bei Wegverbindung, Web-Deploy
-2. Träger und Warenfluss (Material wird zur Baustelle getragen statt Bauzeit), Lager
-3. Produktionsketten (Holz, Stein, Nahrung, Werkzeug), Arbeiter laufen sichtbar
+2. ✅ Siedler-Vorrat (`World.settlers`), Träger holen Material vom nächsten Lager (BFS übers Wegenetz, `path_from_storage`),
+   Bauarbeiter läuft zur Baustelle, Bau erst bei vollständigem Material; Lagerhaus, Wohnhaus (+6 Siedler)
+3. Produktionsketten (Holz, Stein, Nahrung, Werkzeug), Arbeiter laufen sichtbar; Träger tragen Waren auch von Betrieben ins Lager
 4. Forschung und Epochen, Gebäude-Aufwertungen
 5. Soldaten, Wachtürme, Eroberung
 6. Computer-Gegner
@@ -41,4 +42,5 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
 - `scripts/world.gd` – Spielzustand, Kartenerzeugung, Bauregeln, Wegsuche, Gebiet
 - `scripts/data.gd` – Gelände, Waren, Gebäude · `scripts/iso.gd` – Koordinaten
 - `scripts/art.gd` – alle Zeichnungen · `ground_layer.gd`, `object_layer.gd` (nach Tiefe sortiert), `overlay.gd` (Marker, Animationen)
+- `scripts/unit_layer.gd` – laufende Figuren (`World.carriers`: kind traeger/bauarbeiter/rueckweg, path, i, f)
 - `scripts/hud.gd` – Oberfläche (Theme, Leisten, Baumenü, Infotafel)

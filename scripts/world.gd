@@ -26,6 +26,11 @@ var hq_id := -1
 var _next_id := 1
 var _astar := AStarGrid2D.new()
 var _astar_dirty := true
+var settlers := 0
+var carriers: Array[Dictionary] = []
+var _dispatch_timer := 0.0
+
+const CARRIER_SPEED := 1.8  # Kacheln pro Sekunde
 
 
 func idx(c: Vector2i) -> int:
@@ -53,6 +58,8 @@ func generate(seed_value: int) -> void:
 	bmap.fill(-1)
 	buildings.clear()
 	stock = Data.START_STOCK.duplicate()
+	settlers = Data.START_SETTLERS
+	carriers.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var hn := FastNoiseLite.new()
@@ -228,18 +235,23 @@ func door_owner(c: Vector2i) -> int:
 func place(type: String, c: Vector2i, instant := false) -> int:
 	var id := _next_id
 	_next_id += 1
-	buildings[id] = {"id": id, "type": type, "pos": c, "done": instant, "progress": 1.0 if instant else 0.0}
+	var b := {"id": id, "type": type, "pos": c, "done": instant, "progress": 1.0 if instant else 0.0}
+	if not instant:
+		# Baustelle: Material wird von Trägern gebracht, ein Bauarbeiter baut.
+		b.need = (Data.BUILDINGS[type].cost as Dictionary).duplicate()
+		b.sent = {}
+		b.arrived = {}
+		b.builder = false
+		b.builder_sent = false
+	b.timer = 0.0
+	b.made = 0
+	buildings[id] = b
 	for f in footprint(type, c):
 		bmap[idx(f)] = id
 	var d := door(c)
 	road[idx(d)] = 1
 	tree[idx(d)] = 0
 	rock[idx(d)] = 0
-	if not instant:
-		var cost: Dictionary = Data.BUILDINGS[type].cost
-		for w in cost:
-			stock[w] -= cost[w]
-		stock_changed.emit()
 	if instant:
 		_recompute_land()
 	_changed()
@@ -274,12 +286,19 @@ func remove_at(c: Vector2i, id := -1) -> String:
 		if id == hq_id:
 			return "Die Burg kann nicht abgerissen werden."
 		var b: Dictionary = buildings[id]
-		var cost: Dictionary = Data.BUILDINGS[b.type].cost
-		for w in cost:
-			stock[w] += cost[w] if not b.done else cost[w] / 2
+		if b.done:
+			var cost: Dictionary = Data.BUILDINGS[b.type].cost
+			for w in cost:
+				stock[w] += cost[w] / 2
+		else:
+			for w in b.arrived:
+				stock[w] += b.arrived[w]
+			if b.builder:
+				settlers += 1
 		for f in footprint(b.type, b.pos):
 			bmap[idx(f)] = -1
 		buildings.erase(id)
+		_recall_carriers(id)
 		var d := door(b.pos)
 		var lonely := true
 		for n in N8:
@@ -301,22 +320,190 @@ func remove_at(c: Vector2i, id := -1) -> String:
 
 func update(delta: float) -> bool:
 	var visual := false
+	_dispatch_timer -= delta
+	if _dispatch_timer <= 0.0:
+		_dispatch_timer = 0.35
+		_dispatch()
+	if _move_carriers(delta):
+		visual = true
 	for id in buildings:
 		var b: Dictionary = buildings[id]
-		if b.done or not has_road_link(b):
+		var def: Dictionary = Data.BUILDINGS[b.type]
+		if b.done:
+			# Wohnhäuser schicken nach und nach neue Siedler zur Burg.
+			if def.has("houses") and b.made < def.houses and has_road_link(b):
+				b.timer += delta
+				if b.timer >= 12.0:
+					b.timer = 0.0
+					var path := path_from_storage(door(b.pos))
+					if not path.is_empty():
+						b.made += 1
+						path.reverse()
+						_spawn("rueckweg", path, "", -1, false)
+			continue
+		if not b.builder or not _materials_complete(b):
 			continue
 		var before := int(b.progress * 10.0)
-		b.progress = minf(1.0, b.progress + delta / Data.BUILDINGS[b.type].time)
+		b.progress = minf(1.0, b.progress + delta / def.time)
 		if int(b.progress * 10.0) != before:
 			visual = true
 		if b.progress >= 1.0:
 			b.done = true
-			message.emit("%s ist fertig gebaut." % Data.BUILDINGS[b.type].name)
-			if Data.BUILDINGS[b.type].has("land"):
+			message.emit("%s ist fertig gebaut." % def.name)
+			# Bauarbeiter geht heim
+			var home := path_from_storage(door(b.pos))
+			if home.is_empty():
+				settlers += 1
+			else:
+				home.reverse()
+				_spawn("rueckweg", home, "", -1, false)
+			if def.has("land"):
 				_recompute_land()
 				ground_changed.emit()
 				_astar_dirty = true
 	return visual
+
+
+# --- Träger ----------------------------------------------------------------
+
+func _materials_complete(b: Dictionary) -> bool:
+	for w in b.need:
+		if b.arrived.get(w, 0) < b.need[w]:
+			return false
+	return true
+
+
+func population() -> int:
+	return settlers + carriers.size() + buildings.values().filter(
+		func(b: Dictionary) -> bool: return not b.done and b.get("builder", false)).size()
+
+
+## Kürzester Weg über das Wegenetz vom nächsten Lager zur Kachel (leer, wenn keins erreichbar).
+func path_from_storage(target: Vector2i) -> Array[Vector2i]:
+	var stores := {}
+	for id in buildings:
+		var b: Dictionary = buildings[id]
+		if b.done and Data.BUILDINGS[b.type].get("storage", false):
+			stores[door(b.pos)] = true
+	if stores.is_empty() or not is_road(target):
+		return []
+	var parent := {target: target}
+	var queue: Array[Vector2i] = [target]
+	var head := 0
+	while head < queue.size():
+		var c: Vector2i = queue[head]
+		head += 1
+		if stores.has(c):
+			var path: Array[Vector2i] = [c]
+			while c != target:
+				c = parent[c]
+				path.append(c)
+			return path
+		for n in N8:
+			var o := c + n
+			if is_road(o) and not parent.has(o):
+				parent[o] = c
+				queue.append(o)
+	return []
+
+
+func _dispatch() -> void:
+	var ids := buildings.keys()
+	ids.sort()
+	for id in ids:
+		if settlers <= 0:
+			return
+		var b: Dictionary = buildings[id]
+		if b.done or not has_road_link(b):
+			continue
+		var ware := ""
+		if not b.builder_sent:
+			ware = "*"
+		else:
+			for w in Data.WARE_ORDER:
+				if b.need.has(w) and b.sent.get(w, 0) < b.need[w] and stock.get(w, 0) > 0:
+					ware = w
+					break
+		if ware == "":
+			continue
+		var path := path_from_storage(door(b.pos))
+		if path.is_empty():
+			continue
+		if ware == "*":
+			b.builder_sent = true
+			_spawn("bauarbeiter", path, "", id)
+		else:
+			b.sent[ware] = b.sent.get(ware, 0) + 1
+			stock[ware] -= 1
+			_spawn("traeger", path, ware, id)
+
+
+func _spawn(kind: String, path: Array[Vector2i], ware: String, target: int, from_pool := true) -> void:
+	if from_pool:
+		settlers -= 1
+	carriers.append({"kind": kind, "path": path, "i": 0, "f": 0.0, "ware": ware, "target": target})
+	stock_changed.emit()
+
+
+func _move_carriers(delta: float) -> bool:
+	var visual := false
+	for c in carriers.duplicate():
+		var path: Array[Vector2i] = c.path
+		var dt := delta
+		while c.i < path.size() - 1:
+			var step: Vector2i = path[c.i + 1] - path[c.i]
+			var length := 1.41 if step.x != 0 and step.y != 0 else 1.0
+			c.f += dt * CARRIER_SPEED / length
+			dt = 0.0
+			if c.f < 1.0:
+				break
+			c.f -= 1.0
+			c.i += 1
+		if c.i < path.size() - 1:
+			continue
+		# angekommen
+		var b: Dictionary = buildings.get(c.target, {})
+		match c.kind:
+			"traeger":
+				if b.is_empty():
+					stock[c.ware] += 1
+				else:
+					b.arrived[c.ware] = b.arrived.get(c.ware, 0) + 1
+					visual = true
+				_turn_back(c, path.size() - 2, 1.0)
+			"bauarbeiter":
+				if b.is_empty():
+					_turn_back(c, path.size() - 2, 1.0)
+				else:
+					b.builder = true
+					carriers.erase(c)
+			"rueckweg":
+				settlers += 1
+				carriers.erase(c)
+				stock_changed.emit()
+	return visual
+
+
+## Lässt einen Träger umkehren; i/f beschreiben seine Lage zwischen path[i] und path[i+1].
+func _turn_back(c: Dictionary, i: int, f: float) -> void:
+	var path: Array[Vector2i] = c.path
+	var back: Array[Vector2i] = path.slice(0, mini(i + 2, path.size()))
+	back.reverse()
+	c.kind = "rueckweg"
+	c.ware = ""
+	c.path = back
+	c.i = 0
+	c.f = 1.0 - f if back.size() > 1 else 0.0
+	if back.size() < 2:
+		c.f = 0.0
+
+
+func _recall_carriers(id: int) -> void:
+	for c in carriers:
+		if c.target == id and c.kind != "rueckweg":
+			if c.ware != "":
+				stock[c.ware] += 1
+			_turn_back(c, c.i, c.f)
 
 
 func _changed() -> void:

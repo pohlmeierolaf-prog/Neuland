@@ -1,0 +1,42 @@
+class_name UnitLayer
+extends Node2D
+## Laufende Figuren: Träger, Bauarbeiter, heimkehrende Siedler und arbeitende Bauarbeiter auf Baustellen.
+
+const CARRIER_SHIRT := Color("3a6ab0")
+const BUILDER_SHIRT := Color("8a8a80")
+
+var world: World
+var _t := 0.0
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	queue_redraw()
+
+
+func _draw() -> void:
+	var w := world
+	# Figuren nach Tiefe sortiert, damit vordere über hinteren stehen
+	var items: Array = []
+	for c in w.carriers:
+		var path: Array[Vector2i] = c.path
+		var a := Iso.to_screen(Vector2(path[c.i]))
+		var b := Iso.to_screen(Vector2(path[mini(c.i + 1, path.size() - 1)]))
+		var p := a.lerp(b, c.f)
+		items.append([p.y, p, c])
+	items.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	for it in items:
+		var c: Dictionary = it[2]
+		var builder: bool = c.kind == "bauarbeiter"
+		Art.person(self, it[1], BUILDER_SHIRT if builder else CARRIER_SHIRT, _t * 9.0 + it[1].x, c.ware, builder)
+	for id in w.buildings:
+		var b: Dictionary = w.buildings[id]
+		if b.done or not b.get("builder", false):
+			continue
+		var big: bool = Data.BUILDINGS[b.type].size == 2
+		var p := Iso.to_screen(Vector2(b.pos)) + Vector2(-(16.0 if big else 9.0), 4)
+		var working := w._materials_complete(b)
+		Art.person(self, p, BUILDER_SHIRT, 0.0, "", true)
+		if working:
+			var swing := absf(sin(_t * 6.0 + id)) * 3.0
+			draw_line(p + Vector2(1.5, -5), p + Vector2(3.5, -9 + swing), Color("5a3a20"), 1.2)

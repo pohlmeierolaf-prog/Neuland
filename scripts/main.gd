@@ -12,6 +12,7 @@ var cam := Camera2D.new()
 var ground := GroundLayer.new()
 var objects := ObjectLayer.new()
 var overlay := Overlay.new()
+var units := UnitLayer.new()
 var hud := Hud.new()
 
 var mode := Mode.NONE
@@ -30,7 +31,7 @@ var _pinch_dist := 0.0
 
 func _ready() -> void:
 	world.generate(20261218)
-	for layer in [ground, objects, overlay]:
+	for layer in [ground, objects, units, overlay]:
 		layer.world = world
 		add_child(layer)
 	overlay.main = self
@@ -179,10 +180,6 @@ func _on_tool(tool: String) -> void:
 
 func _on_building_chosen(type: String) -> void:
 	hud.show_build_menu(false)
-	var miss := world.missing_cost(type)
-	if miss != "":
-		hud.toast("Nicht genug %s." % miss)
-		return
 	_cancel()
 	mode = Mode.PLACE
 	place_type = type
@@ -226,10 +223,6 @@ func _tap(pos: Vector2) -> void:
 			var err := world.placement_error(place_type, c)
 			if err != "":
 				hud.toast(err)
-				return
-			var miss := world.missing_cost(place_type)
-			if miss != "":
-				hud.toast("Nicht genug %s." % miss)
 				return
 			var id := world.place(place_type, c)
 			if world.has_road_link(world.buildings[id]):

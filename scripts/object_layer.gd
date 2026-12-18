@@ -28,5 +28,7 @@ func _draw() -> void:
 			if id != -1 and w.buildings[id].pos == c:
 				var b: Dictionary = w.buildings[id]
 				Art.building(self, b.type, p, b.progress, team)
+				if not b.done:
+					Art.site_materials(self, p, Data.BUILDINGS[b.type].size == 2, b.arrived)
 			if doors.has(c):
 				Art.flag(self, p + Vector2(2, 1), team)

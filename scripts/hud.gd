@@ -9,6 +9,7 @@ signal zoom_pressed(factor: float)
 var world: World
 var root := Control.new()
 var _stock_labels := {}
+var _settler_label: Label
 var _build_panel: PanelContainer
 var _mode_label: Label
 var _mode_panel: PanelContainer
@@ -98,6 +99,12 @@ func _build_top_bar() -> void:
 		l.tooltip_text = Data.WARE_NAMES[w]
 		hb.add_child(l)
 		_stock_labels[w] = l
+	var si := WareIcon.new()
+	si.ware = "siedler"
+	hb.add_child(si)
+	_settler_label = Label.new()
+	_settler_label.tooltip_text = "Siedler: frei / gesamt"
+	hb.add_child(_settler_label)
 	var era := Label.new()
 	era.text = "·  Zeitalter: Holz"
 	hb.add_child(era)
@@ -147,7 +154,7 @@ func _build_menu() -> void:
 	_build_panel.visible = false
 	root.add_child(_build_panel)
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 4
 	_build_panel.add_child(grid)
 	for type in Data.BUILD_MENU:
 		var b := BuildButton.new()
@@ -191,6 +198,8 @@ func _build_info() -> void:
 func refresh_stock() -> void:
 	for w in _stock_labels:
 		_stock_labels[w].text = str(world.stock.get(w, 0))
+	if _settler_label:
+		_settler_label.text = "%d / %d" % [world.settlers, world.population()]
 	for b in get_tree().get_nodes_in_group("build_buttons"):
 		b.queue_redraw()
 
@@ -217,10 +226,20 @@ func show_info(b: Dictionary) -> void:
 	var status := ""
 	if b.done:
 		status = "In Betrieb (Arbeiter folgen in Meilenstein 2–3)." if b.type != "burg" else "Lager deiner Waren."
-	elif world.has_road_link(b):
-		status = "Im Bau: %d %%" % int(b.progress * 100)
-	else:
+	elif not world.has_road_link(b):
 		status = "Baustelle wartet: keine Wegverbindung zur Burg!"
+	else:
+		var parts: Array[String] = []
+		for w in Data.WARE_ORDER:
+			if b.need.has(w):
+				parts.append("%s %d/%d" % [Data.WARE_NAMES[w], b.arrived.get(w, 0), b.need[w]])
+		status = "Material: " + ", ".join(parts)
+		if not b.builder:
+			status += "\nBauarbeiter ist unterwegs." if b.builder_sent else "\nWartet auf einen freien Siedler."
+		elif world._materials_complete(b):
+			status += "\nIm Bau: %d %%" % int(b.progress * 100)
+		else:
+			status += "\nWartet auf Material."
 	_info_label.text = "%s\n%s\n%s" % [def.name, def.info, status]
 	_info_panel.visible = true
 	_info_panel.reset_size()
