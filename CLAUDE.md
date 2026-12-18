@@ -17,7 +17,9 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
    Gebiet mit Grenzsteinen, Gebäude setzen (Bauplatz-Marker), Wege (A*), Abreißen, Baustellen wachsen bei Wegverbindung, Web-Deploy
 2. ✅ Siedler-Vorrat (`World.settlers`), Träger holen Material vom nächsten Lager (BFS übers Wegenetz, `path_from_storage`),
    Bauarbeiter läuft zur Baustelle, Bau erst bei vollständigem Material; Lagerhaus, Wohnhaus (+6 Siedler)
-3. Produktionsketten (Holz, Stein, Nahrung, Werkzeug), Arbeiter laufen sichtbar; Träger tragen Waren auch von Betrieben ins Lager
+3. ✅ Produktionsketten (`production.gd`): Sammler (Holzfäller, Förster, Steinbruch, Fischer, Bauernhof mit Feldern) und
+   Werkstätten (Sägewerk, Mühle, Bäckerei, Werkzeugmacher). Arbeiter brauchen Werkzeug, Wohnhaus braucht Nahrung.
+   Alles läuft übers Lager: Abholer holen Waren an der Fahne, Träger liefern Rohstoffe (max. 2 je Sorte). Vollbild-Knopf.
 4. Forschung und Epochen, Gebäude-Aufwertungen
 5. Soldaten, Wachtürme, Eroberung
 6. Computer-Gegner
@@ -31,6 +33,7 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
 - Ein Meilenstein pro Sitzung, danach committen und stoppen.
 - Grafik nur per Code (`_draw`), keine Asset-Pipelines. Inhalte als Daten in `scripts/data.gd`.
 - Prüfen: `godot --headless --import`, dann Web-Export + kurzer Playwright-Test – sparsam mit Screenshots.
+  `index.html#demo` legt eine kleine Siedlung an und spult 90 s vor.
   Kamera startet zentriert auf der Burg, Zoom 1,6: Kachel-Versatz (dx,dy) zur Burg ≙ Bildschirm
   ((dx−dy)·16, (dx+dy)·8) × 3,2 bei 1280×720.
 - Polygone immer über `Art.fill()` zeichnen (fängt ungültige Vielecke ab).
@@ -42,5 +45,6 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
 - `scripts/world.gd` – Spielzustand, Kartenerzeugung, Bauregeln, Wegsuche, Gebiet
 - `scripts/data.gd` – Gelände, Waren, Gebäude · `scripts/iso.gd` – Koordinaten
 - `scripts/art.gd` – alle Zeichnungen · `ground_layer.gd`, `object_layer.gd` (nach Tiefe sortiert), `overlay.gd` (Marker, Animationen)
+- `scripts/production.gd` – Arbeiter-Zustände, Werkstätten, Wachstum von Setzlingen/Feldern
 - `scripts/unit_layer.gd` – laufende Figuren (`World.carriers`: kind traeger/bauarbeiter/rueckweg, path, i, f)
 - `scripts/hud.gd` – Oberfläche (Theme, Leisten, Baumenü, Infotafel)

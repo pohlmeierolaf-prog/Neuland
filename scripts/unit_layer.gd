@@ -4,6 +4,7 @@ extends Node2D
 
 const CARRIER_SHIRT := Color("3a6ab0")
 const BUILDER_SHIRT := Color("8a8a80")
+const WORKER_SHIRT := Color("4a7a3a")
 
 var world: World
 var _t := 0.0
@@ -31,7 +32,15 @@ func _draw() -> void:
 		Art.person(self, it[1], BUILDER_SHIRT if builder else CARRIER_SHIRT, _t * 9.0 + it[1].x, c.ware, builder)
 	for id in w.buildings:
 		var b: Dictionary = w.buildings[id]
-		if b.done or not b.get("builder", false):
+		if b.done and b.worker and b.state in ["hin", "arbeiten", "zurueck"]:
+			var wp := Iso.to_screen(b.wpos)
+			var moving: bool = b.state != "arbeiten"
+			Art.person(self, wp, WORKER_SHIRT, _t * 9.0 if moving else 0.0, b.carry)
+			if not moving:
+				var swing := absf(sin(_t * 5.0 + id)) * 3.0
+				draw_line(wp + Vector2(1.5, -5), wp + Vector2(4, -8 + swing), Color("5a3a20"), 1.2)
+			continue
+		if b.done or not b.builder:
 			continue
 		var big: bool = Data.BUILDINGS[b.type].size == 2
 		var p := Iso.to_screen(Vector2(b.pos)) + Vector2(-(16.0 if big else 9.0), 4)

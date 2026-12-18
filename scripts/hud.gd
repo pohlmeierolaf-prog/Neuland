@@ -89,7 +89,7 @@ func _build_top_bar() -> void:
 	pc.position = Vector2(4, 4)
 	root.add_child(pc)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 10)
+	hb.add_theme_constant_override("separation", 4)
 	pc.add_child(hb)
 	for w in Data.WARE_ORDER:
 		var icon := WareIcon.new()
@@ -106,8 +106,15 @@ func _build_top_bar() -> void:
 	_settler_label.tooltip_text = "Siedler: frei / gesamt"
 	hb.add_child(_settler_label)
 	var era := Label.new()
-	era.text = "·  Zeitalter: Holz"
+	era.text = "· Holzzeit"
 	hb.add_child(era)
+	var fs := Button.new()
+	fs.text = "Vollbild"
+	fs.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	fs.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	fs.position += Vector2(-4, 4)
+	fs.pressed.connect(_toggle_fullscreen)
+	root.add_child(fs)
 
 
 func _build_toolbar() -> void:
@@ -195,6 +202,22 @@ func _build_info() -> void:
 	_info_panel.add_child(_info_label)
 
 
+func _toggle_fullscreen() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("""
+			if (document.fullscreenElement) { document.exitFullscreen(); }
+			else {
+				const p = document.documentElement.requestFullscreen({navigationUI: 'hide'});
+				if (p && screen.orientation && screen.orientation.lock) {
+					p.then(() => screen.orientation.lock('landscape')).catch(() => {});
+				}
+			}""", true)
+	elif DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
 func refresh_stock() -> void:
 	for w in _stock_labels:
 		_stock_labels[w].text = str(world.stock.get(w, 0))
@@ -225,7 +248,7 @@ func show_info(b: Dictionary) -> void:
 	var def: Dictionary = Data.BUILDINGS[b.type]
 	var status := ""
 	if b.done:
-		status = "In Betrieb (Arbeiter folgen in Meilenstein 2–3)." if b.type != "burg" else "Lager deiner Waren."
+		status = _done_status(b, def)
 	elif not world.has_road_link(b):
 		status = "Baustelle wartet: keine Wegverbindung zur Burg!"
 	else:
@@ -243,6 +266,31 @@ func show_info(b: Dictionary) -> void:
 	_info_label.text = "%s\n%s\n%s" % [def.name, def.info, status]
 	_info_panel.visible = true
 	_info_panel.reset_size()
+
+
+func _done_status(b: Dictionary, def: Dictionary) -> String:
+	if def.get("storage", false):
+		return "Lager deiner Waren."
+	var lines: Array[String] = []
+	if def.has("houses"):
+		lines.append("Neue Siedler: %d von %d" % [b.made, def.houses])
+	elif def.get("worker", false):
+		if not b.worker:
+			lines.append("Arbeiter ist unterwegs." if b.worker_sent else "Wartet auf einen Arbeiter.")
+		else:
+			lines.append({"drinnen": "Arbeiter ist im Haus.", "hin": "Arbeiter geht los.", "arbeiten": "Arbeiter arbeitet.",
+				"zurueck": "Arbeiter kommt zurück.", "verarbeiten": "In Arbeit ..."}.get(b.state, ""))
+	var inputs: Dictionary = def.get("inputs", {})
+	if not inputs.is_empty():
+		var parts: Array[String] = []
+		for k in inputs:
+			parts.append("%s %d" % [Data.WARE_NAMES[k], b.input.get(k, 0)])
+		lines.append("Vorrat: " + ", ".join(parts))
+	if def.has("makes"):
+		lines.append("Fertig an der Fahne: %d %s" % [b.out, Data.WARE_NAMES[def.makes]])
+	if b.note != "":
+		lines.append(b.note)
+	return "\n".join(lines)
 
 
 func toast(text: String) -> void:

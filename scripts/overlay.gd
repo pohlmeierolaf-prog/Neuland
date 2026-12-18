@@ -22,7 +22,7 @@ func _draw() -> void:
 		var p := Iso.to_screen(Vector2(b.pos))
 		if Data.BUILDINGS[b.type].size == 2:
 			p.y -= 8
-		if b.done and b.type != "wachturm" and b.type != "burg":
+		if b.done and b.worker and b.type != "muehle":
 			var ch := p + Vector2(6, -22 if b.type == "saegewerk" else -17)
 			for k in 3:
 				var f := fmod(_t * 0.4 + k / 3.0 + id * 0.13, 1.0)

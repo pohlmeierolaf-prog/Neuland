@@ -47,6 +47,10 @@ func _ready() -> void:
 	hud.tool_chosen.connect(_on_tool)
 	hud.building_chosen.connect(_on_building_chosen)
 	hud.zoom_pressed.connect(func(f: float) -> void: _zoom_at(get_viewport_rect().size * 0.5, f))
+	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.hash", true)) == "#demo":
+		world.demo_setup()
+		for k in 900:
+			world.update(0.1)
 	hud.toast("Willkommen in Neuland! Baue einen Holzfäller und verbinde ihn per Weg mit der Burg.")
 
 

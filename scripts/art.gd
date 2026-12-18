@@ -41,6 +41,11 @@ static func tree(ci: CanvasItem, p: Vector2, kind: int, seed_value: int) -> void
 	var off := Vector2((seed_value % 7) - 3, (seed_value / 7 % 5) - 2)
 	p += off
 	var s := 0.85 + (seed_value % 5) * 0.08
+	if kind == 5:
+		ci.draw_line(p, p + Vector2(0, -5), Color("5a3a20"), 1.0)
+		ci.draw_circle(p + Vector2(0, -6), 2.5, Color("6a9a3c"))
+		ci.draw_circle(p + Vector2(-0.8, -6.8), 1.2, Color("8aba5c"))
+		return
 	shadow(ci, p, 6 * s)
 	ci.draw_rect(Rect2(p + Vector2(-1, -6 * s), Vector2(2.5, 6 * s)), Color("5a3a20"))
 	if kind <= 2:
@@ -191,6 +196,33 @@ static func building(ci: CanvasItem, type: String, p: Vector2, progress := 1.0, 
 			house(ci, c, 10, 8, 7, Color("d8c8a0"), Color("6a8aa0"))
 			ci.draw_line(c + Vector2(9, 4), c + Vector2(14, -8), Color("6b4528"), 1.0)
 			ci.draw_line(c + Vector2(14, -8), c + Vector2(15, 2), Color("dddddd", 0.8), 1.0)
+		"bauernhof":
+			shadow(ci, c, 24)
+			house(ci, c + Vector2(-4, 0), 16, 10, 9, WALL, THATCH)
+			ci.draw_rect(Rect2(c + Vector2(10, -6), Vector2(6, 9)), Color("b5523a"))
+			ci.draw_rect(Rect2(c + Vector2(10, -8), Vector2(6, 2)), Color("8a3a2a"))
+			ci.draw_rect(Rect2(c + Vector2(10, -6), Vector2(6, 9)), OUTLINE, false, 1.0)
+		"muehle":
+			shadow(ci, c, 10)
+			tower(ci, c, 6, 18, WALL, THATCH)
+			var hub := c + Vector2(-3, -15)
+			var a := 0.0
+			for k in 4:
+				var dir := Vector2.from_angle(a + k * PI * 0.5 + 0.4)
+				ci.draw_line(hub, hub + dir * 11.0, Color("6b4528"), 1.5)
+				ci.draw_line(hub + dir * 4.0 + dir.orthogonal() * 2.0, hub + dir * 11.0 + dir.orthogonal() * 2.0,
+					Color("e8e0d0"), 2.5)
+			ci.draw_circle(hub, 1.5, Color("3a2a18"))
+		"baeckerei":
+			shadow(ci, c, 12)
+			house(ci, c, 10, 9, 7, Color("f0d8b0"), TILE_ROOF)
+			ci.draw_rect(Rect2(c + Vector2(5, -20), Vector2(3, 6)), Color("8a6a5a"))
+			ci.draw_circle(c + Vector2(-9, 5), 2.2, Color("c08040"))
+		"werkzeugmacher":
+			shadow(ci, c, 12)
+			house(ci, c, 10, 9, 7, STONE.lightened(0.3), SLATE)
+			ci.draw_line(c + Vector2(-12, 6), c + Vector2(-7, 1), Color("6b4528"), 1.5)
+			ci.draw_rect(Rect2(c + Vector2(-8.5, 0), Vector2(3, 2)), Color("8a8e92"))
 		"lager":
 			shadow(ci, c, 24)
 			house(ci, c, 20, 13, 11, Color("c9a77a"), Color("8a5a3a"), true, false)
@@ -242,6 +274,32 @@ static func site_materials(ci: CanvasItem, p: Vector2, big: bool, arrived: Dicti
 		ci.draw_circle(q, 1.4, Color("a8a49c"))
 
 
+## Acker in Wachstumsstufe 1..4.
+static func field(ci: CanvasItem, p: Vector2, stage: int) -> void:
+	var dia := PackedVector2Array([p + Vector2(0, -7), p + Vector2(14, 0), p + Vector2(0, 7), p + Vector2(-14, 0)])
+	ci.draw_colored_polygon(dia, Color("8a6a40"))
+	var col := Color("7aa040") if stage < 4 else Color("e0c050")
+	for k in 4:
+		var a := p + Vector2(-10 + k * 5, -2 + k * 2.5 - 3)
+		var b := a + Vector2(8, 4)
+		ci.draw_line(a, b, Color("6a4a28"), 1.0)
+		if stage > 1:
+			var h := (stage - 1) * 2.0
+			for q in 3:
+				var s := a.lerp(b, 0.2 + q * 0.3)
+				ci.draw_line(s, s + Vector2(0, -h), col, 1.0)
+				if stage == 4:
+					ci.draw_circle(s + Vector2(0, -h), 0.8, col.lightened(0.2))
+
+
+## Fertige Waren neben der Fahne.
+static func out_pile(ci: CanvasItem, p: Vector2, ware: String, count: int) -> void:
+	for k in count:
+		ci.draw_set_transform(p + Vector2(-6 - (k % 2) * 5, 2 - (k / 2) * 4), 0.0, Vector2(0.55, 0.55))
+		ware_icon(ci, ware, Vector2.ZERO)
+	ci.draw_set_transform(Vector2.ZERO)
+
+
 ## Siedler-Figur. phase treibt die Laufbewegung, ware wird über dem Kopf getragen.
 static func person(ci: CanvasItem, p: Vector2, shirt: Color, phase: float, ware := "", builder := false) -> void:
 	ellipse(ci, p + Vector2(0.5, 0.5), 2.5, 1.1, Color(0, 0, 0, 0.25))
@@ -272,6 +330,29 @@ static func ware_icon(ci: CanvasItem, ware: String, p: Vector2) -> void:
 		"bretter":
 			for k in 3:
 				ci.draw_rect(Rect2(p + Vector2(-6, -5 + k * 3), Vector2(12, 2.2)), Color("d9b07a").darkened(k * 0.1))
+		"fisch":
+			fill(ci, PackedVector2Array([p + Vector2(-6, 0), p + Vector2(-1, -3), p + Vector2(4, 0), p + Vector2(-1, 3)]),
+				Color("7a9ab0"))
+			fill(ci, PackedVector2Array([p + Vector2(3, 0), p + Vector2(7, -3), p + Vector2(7, 3)]), Color("5a7a90"))
+			ci.draw_circle(p + Vector2(-3.5, -0.5), 0.8, Color("1a1a1a"))
+		"getreide":
+			for k in 3:
+				var q := p + Vector2(-3 + k * 3, 4)
+				ci.draw_line(q, q + Vector2((k - 1) * 1.5, -9), Color("b89a40"), 1.0)
+				ellipse(ci, q + Vector2((k - 1) * 1.5, -9), 1.3, 2.5, Color("e0c050"))
+		"mehl":
+			fill(ci, PackedVector2Array([p + Vector2(-5, 5), p + Vector2(-4, -3), p + Vector2(-2, -5), p + Vector2(2, -5),
+				p + Vector2(4, -3), p + Vector2(5, 5)]), Color("f0ece0"))
+			ci.draw_line(p + Vector2(-3, -3), p + Vector2(3, -3), Color("a09070"), 1.0)
+		"brot":
+			ellipse(ci, p + Vector2(0, 1), 6.5, 4, OUTLINE)
+			ellipse(ci, p + Vector2(0, 1), 5.8, 3.4, Color("c08040"))
+			for k in 3:
+				ci.draw_line(p + Vector2(-3 + k * 2.5, -1), p + Vector2(-2 + k * 2.5, 3), Color("e8b070"), 1.0)
+		"werkzeug":
+			ci.draw_line(p + Vector2(-5, 5), p + Vector2(3, -3), Color("8a5a2e"), 2.0)
+			fill(ci, PackedVector2Array([p + Vector2(0, -6), p + Vector2(6, 0), p + Vector2(4, 2), p + Vector2(-2, -4)]),
+				Color("9aa0a6"))
 		"siedler":
 			ci.draw_circle(p + Vector2(0, -4), 2.5, Color("e8c8a0"))
 			ci.draw_rect(Rect2(p + Vector2(-3.5, -1.5), Vector2(7, 6)), Color("3a6ab0"))

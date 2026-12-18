@@ -10,7 +10,7 @@ func _draw() -> void:
 	var team: Color = Data.TEAM_COLORS[0]
 	var doors := {}
 	for id in w.buildings:
-		doors[w.door(w.buildings[id].pos)] = true
+		doors[w.door(w.buildings[id].pos)] = id
 	for d in World.W + World.H - 1:
 		for x in range(maxi(0, d - World.H + 1), mini(World.W - 1, d) + 1):
 			var y := d - x
@@ -24,6 +24,8 @@ func _draw() -> void:
 				Art.tree(self, p, w.tree[i], h)
 			elif w.rock[i] > 0:
 				Art.rock(self, p, w.rock[i], h)
+			elif w.field[i] > 0:
+				Art.field(self, p, w.field[i])
 			var id: int = w.bmap[i]
 			if id != -1 and w.buildings[id].pos == c:
 				var b: Dictionary = w.buildings[id]
@@ -32,3 +34,6 @@ func _draw() -> void:
 					Art.site_materials(self, p, Data.BUILDINGS[b.type].size == 2, b.arrived)
 			if doors.has(c):
 				Art.flag(self, p + Vector2(2, 1), team)
+				var ob: Dictionary = w.buildings[doors[c]]
+				if ob.done and ob.out > 0:
+					Art.out_pile(self, p, Data.BUILDINGS[ob.type].makes, ob.out)
