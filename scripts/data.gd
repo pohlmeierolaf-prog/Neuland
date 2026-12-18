@@ -111,7 +111,7 @@ const TECHS := {
 		"desc": "Träger laufen 25 % schneller."},
 	"forstwirtschaft": {"name": "Forstwirtschaft", "epoch": 0, "cost": 4, "req": [],
 		"boost": {"types": ["holzfaeller", "foerster"], "f": 1.3}, "desc": "Holzfäller und Förster arbeiten 30 % schneller."},
-	"vorratshaltung": {"name": "Vorratshaltung", "epoch": 0, "cost": 4, "req": [],
+	"vorratshaltung": {"name": "Lagerwesen", "epoch": 0, "cost": 4, "req": [],
 		"desc": "Schaltet das Lagerhaus frei."},
 	"steinzeit": {"name": "Steinzeit", "epoch": 0, "cost": 8, "req": ["ackerbau"], "epoch_up": 1,
 		"desc": "Beginn der Steinzeit: neue Forschungen werden möglich."},

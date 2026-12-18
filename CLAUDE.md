@@ -30,7 +30,10 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
 6. ✅ Computer-Gegner (`ai.gd`): eigene vereinfachte Wirtschaft (Betriebe liefern direkt ins KI-Lager, langsamer),
    Bauplan `PLAN`, Forschung `RESEARCH`, Türme Richtung Spieler, Angriff nach 10 min Schonzeit bei Überlegenheit.
    Burg-Soldaten greifen bis 28 Felder an (`HQ_RANGE`), Türme 16. Fällt eine Burg: `game_ended` → Sieg/Niederlage-Fenster.
-7. Speichern, Ziele, Feinschliff
+7. ✅ Speichern (`save_game.gd`, JSON in `user://spielstand.json` = IndexedDB im Browser; jeder Wert geprüft,
+   Karte aus `map_seed` neu erzeugt, laufende Träger/Soldaten beim Speichern heimgeschickt; Autosave 60 s + Fokusverlust),
+   Titelbildschirm Weiterspielen/Neues Spiel (Zufallskarte), Ziele (`goals.gd`, 10 Stück mit Belohnung), Tempo 1–3×.
+   Bei Speicher-Änderungen `SaveGame.VERSION` erhöhen.
 
 ## Sicherheit
 - Workflow: Godot-Downloads per SHA-512 geprüft, Schreibrechte nur im Deploy-Job.
@@ -54,6 +57,6 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
 - `scripts/data.gd` – Gelände, Waren, Gebäude · `scripts/iso.gd` – Koordinaten
 - `scripts/art.gd` – alle Zeichnungen · `ground_layer.gd`, `object_layer.gd` (nach Tiefe sortiert), `overlay.gd` (Marker, Animationen)
 - `scripts/production.gd` – Arbeiter-Zustände, Werkstätten, Wachstum von Setzlingen/Feldern
-- `scripts/ai.gd` – Computer-Gegner
+- `scripts/ai.gd` – Computer-Gegner · `scripts/save_game.gd` – Speichern/Laden · `scripts/goals.gd` – Ziele
 - `scripts/unit_layer.gd` – laufende Figuren (`World.carriers`: kind traeger/bauarbeiter/rueckweg, path, i, f)
 - `scripts/hud.gd` – Oberfläche (Theme, Leisten, Baumenü, Infotafel)

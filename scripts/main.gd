@@ -27,10 +27,18 @@ var _dragging := false
 var _press_pos := Vector2.ZERO
 var _touches := {}
 var _pinch_dist := 0.0
+var started := false
+var goal := 0
+var speed := 1
+var _goal_timer := 0.0
+var _save_timer := 0.0
+
+const AUTOSAVE := 60.0
 
 
 func _ready() -> void:
-	world.generate(20261218)
+	var demo := OS.has_feature("web") and str(JavaScriptBridge.eval("location.hash", true)) == "#demo"
+	world.generate(20261218 if demo else randi() % 1000000)
 	for layer in [ground, objects, units, overlay]:
 		layer.world = world
 		add_child(layer)
@@ -47,16 +55,85 @@ func _ready() -> void:
 	hud.tool_chosen.connect(_on_tool)
 	hud.building_chosen.connect(_on_building_chosen)
 	hud.zoom_pressed.connect(func(f: float) -> void: _zoom_at(get_viewport_rect().size * 0.5, f))
-	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.hash", true)) == "#demo":
+	hud.start_chosen.connect(_on_start)
+	hud.save_pressed.connect(func() -> void: hud.toast("Gespeichert." if _save() else "Speichern fehlgeschlagen."))
+	hud.speed_pressed.connect(func() -> void:
+		speed = speed % 3 + 1
+		hud.set_speed(speed))
+	world.game_ended.connect(func(_won: bool) -> void: SaveGame.delete())
+	hud.set_goal(goal)
+	if demo:
 		world.demo_setup()
 		world.knowledge = 30
 		for k in 3000:
 			world.update(0.1)
-	hud.toast("Willkommen in Neuland! Baue einen Holzfäller und verbinde ihn per Weg mit der Burg.")
+		started = true
+	else:
+		hud.show_start(SaveGame.exists())
+
+
+func _on_start(resume: bool) -> void:
+	if resume:
+		var err: String = SaveGame.load_into(world)
+		if err != "":
+			hud.toast(err + " Neues Spiel gestartet.")
+			world.generate(randi() % 1000000)
+			world._changed()
+		else:
+			goal = world.loaded_goal
+			hud.toast("Willkommen zurück!")
+		hud.set_goal(goal)
+		hud.refresh_stock()
+		var hq: Dictionary = world.buildings[world.hq_id]
+		cam.position = Iso.to_screen(Vector2(hq.pos))
+	else:
+		hud.toast("Willkommen in Neuland! Baue einen Holzfäller und verbinde ihn per Weg mit der Burg.")
+	ground.queue_redraw()
+	objects.queue_redraw()
+	started = true
+
+
+func _save() -> bool:
+	if not started or world.over:
+		return false
+	return SaveGame.save(world, goal)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST \
+			or what == NOTIFICATION_APPLICATION_PAUSED:
+		_save()
+
+
+func _check_goal(delta: float) -> void:
+	_goal_timer -= delta
+	if _goal_timer > 0.0 or goal >= Goals.LIST.size():
+		return
+	_goal_timer = 1.0
+	if Goals.done(world, goal):
+		var r: Dictionary = Goals.LIST[goal].reward
+		for k in r:
+			world.stock[k] = world.stock.get(k, 0) + r[k]
+		world.stock_changed.emit()
+		var rt := Goals.reward_text(goal)
+		hud.toast("Ziel erreicht: %s!%s" % [Goals.LIST[goal].text, "" if rt == "" else " Belohnung: " + rt])
+		goal += 1
+		hud.set_goal(goal)
 
 
 func _process(delta: float) -> void:
-	if world.update(delta):
+	if not started:
+		return
+	_check_goal(delta)
+	_save_timer += delta
+	if _save_timer >= AUTOSAVE:
+		_save_timer = 0.0
+		_save()
+	var changed := false
+	for k in speed:
+		if world.update(delta):
+			changed = true
+	if changed:
 		objects.queue_redraw()
 	if selected != -1:
 		hud.show_info(world.buildings.get(selected, {}))
@@ -225,6 +302,8 @@ func _start_road(c: Vector2i) -> void:
 
 
 func _tap(pos: Vector2) -> void:
+	if not started:
+		return
 	var c := _screen_to_tile(pos)
 	_set_hover(c)
 	match mode:

@@ -30,6 +30,9 @@ var _next_id := 1
 var _astar := AStarGrid2D.new()
 var _astar_enemy := AStarGrid2D.new()
 var ai: Ai
+var map_seed := 0
+var loading := false   # beim Laden: Gebiet erst am Ende berechnen
+var loaded_goal := 0
 var over := false   # Spiel entschieden
 var time := 0.0
 signal game_ended(won: bool)
@@ -89,6 +92,7 @@ func generate(seed_value: int) -> void:
 	soldiers = Data.START_SOLDIERS
 	troops.clear()
 	carriers.clear()
+	map_seed = seed_value
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var hn := FastNoiseLite.new()
@@ -664,6 +668,8 @@ func _update_network() -> void:
 
 
 func _recompute_land() -> void:
+	if loading:
+		return
 	land.fill(0)
 	var best := PackedFloat32Array()
 	best.resize(W * H)
@@ -1021,6 +1027,7 @@ func _fight(b: Dictionary, delta: float) -> bool:
 func _capture(b: Dictionary, t: Dictionary) -> void:
 	var name: String = Data.BUILDINGS[b.type].name
 	b.team = t.team
+	b.captured = t.team == 0
 	b.soldiers = 1
 	b.sold_sent = 0
 	troops.erase(t)

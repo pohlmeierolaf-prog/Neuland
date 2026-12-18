@@ -5,6 +5,9 @@ extends CanvasLayer
 signal tool_chosen(tool: String)      # "bauen", "weg", "abriss", "abbrechen"
 signal building_chosen(type: String)
 signal zoom_pressed(factor: float)
+signal start_chosen(resume: bool)
+signal save_pressed
+signal speed_pressed
 
 var world: World
 var root := Control.new()
@@ -14,6 +17,9 @@ var _era_label: Label
 var _knowledge_label: Label
 var _iron_nodes: Array[Control] = []
 var _upgrade_btn: Button
+var _goal_label: Label
+var _speed_btn: Button
+var _start_panel: PanelContainer
 var _attack_btn: Button
 var _soldier_label: Label
 var _info_id := -1
@@ -139,11 +145,27 @@ func _build_top_bar() -> void:
 	hb.add_child(_era_label)
 	var fs := Button.new()
 	fs.text = "Vollbild"
-	fs.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	fs.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	fs.position += Vector2(-4, 4)
 	fs.pressed.connect(_toggle_fullscreen)
-	root.add_child(fs)
+	var right := VBoxContainer.new()
+	right.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	right.position += Vector2(-4, 4)
+	root.add_child(right)
+	right.add_child(fs)
+	var sv := Button.new()
+	sv.text = "Speichern"
+	sv.pressed.connect(save_pressed.emit)
+	right.add_child(sv)
+	_speed_btn = Button.new()
+	_speed_btn.text = "Tempo 1×"
+	_speed_btn.pressed.connect(speed_pressed.emit)
+	right.add_child(_speed_btn)
+	var gp := PanelContainer.new()
+	gp.position = Vector2(4, 30)
+	root.add_child(gp)
+	_goal_label = Label.new()
+	_goal_label.add_theme_font_size_override("font_size", 9)
+	gp.add_child(_goal_label)
 
 
 func _build_toolbar() -> void:
@@ -192,7 +214,7 @@ func _build_menu() -> void:
 	_build_panel.visible = false
 	root.add_child(_build_panel)
 	var grid := GridContainer.new()
-	grid.columns = 6
+	grid.columns = 7
 	_build_panel.add_child(grid)
 	for type in Data.BUILD_MENU:
 		var b := BuildButton.new()
@@ -292,6 +314,67 @@ func _build_research() -> void:
 		toast(world.research(_tech_selected))
 		refresh_research())
 	foot.add_child(_tech_go)
+
+
+func set_goal(i: int) -> void:
+	if i >= Goals.LIST.size():
+		_goal_label.text = "Alle Ziele erfüllt!"
+	else:
+		var r := Goals.reward_text(i)
+		_goal_label.text = "Ziel %d/%d: %s%s" % [i + 1, Goals.LIST.size(), Goals.LIST[i].text,
+			"" if r == "" else "  (Belohnung: %s)" % r]
+	_goal_label.get_parent().reset_size()
+
+
+func set_speed(f: int) -> void:
+	_speed_btn.text = "Tempo %d×" % f
+
+
+func show_start(has_save: bool) -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(0.1, 0.08, 0.05, 0.55)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(dim)
+	_start_panel = PanelContainer.new()
+	_start_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_start_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_start_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	root.add_child(_start_panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	_start_panel.add_child(vb)
+	var title := Label.new()
+	title.text = "Neuland"
+	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_color_override("font_color", Color("4a3018"))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(title)
+	var sub := Label.new()
+	sub.text = "Gründe eine Siedlung, forsche dich durch vier Zeitalter\nund behaupte dich gegen das rote Volk."
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(sub)
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 10)
+	vb.add_child(hb)
+	if has_save:
+		var go := Button.new()
+		go.text = "Weiterspielen"
+		go.custom_minimum_size = Vector2(110, 28)
+		go.pressed.connect(func() -> void:
+			_start_panel.queue_free()
+			dim.queue_free()
+			start_chosen.emit(true))
+		hb.add_child(go)
+	var new := Button.new()
+	new.text = "Neues Spiel"
+	new.custom_minimum_size = Vector2(110, 28)
+	new.pressed.connect(func() -> void:
+		_start_panel.queue_free()
+		dim.queue_free()
+		start_chosen.emit(false))
+	hb.add_child(new)
 
 
 func _on_game_ended(won: bool) -> void:
@@ -512,28 +595,30 @@ class BuildButton extends Button:
 	var type := ""
 
 	func _ready() -> void:
-		custom_minimum_size = Vector2(98, 62)
+		custom_minimum_size = Vector2(84, 56)
 		add_to_group("build_buttons")
 
 	func _draw() -> void:
 		var def: Dictionary = Data.BUILDINGS[type]
 		var big: bool = def.size == 2
-		var tall: bool = type == "wachturm"
-		draw_set_transform(Vector2(size.x * 0.5, 34 if big else (38 if tall else 30)), 0.0,
-			Vector2.ONE * (0.8 if big else (0.75 if tall else 1.1)))
+		var tall: bool = type == "wachturm" or type == "festung"
+		var sc := 0.7 if big else 0.95
+		if tall:
+			sc *= 0.75
+		draw_set_transform(Vector2(size.x * 0.5, 32 if tall else 28), 0.0, Vector2.ONE * sc)
 		Art.building(self, type, Vector2.ZERO, 1.0, Data.TEAM_COLORS[0])
 		draw_set_transform(Vector2.ZERO)
 		var font := get_theme_default_font()
-		draw_string(font, Vector2(0, 46), def.name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 10, Color("3a2a18"))
+		draw_string(font, Vector2(0, 42), def.name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, Color("3a2a18"))
 		var main_loop := Engine.get_main_loop() as SceneTree
 		var world: World = main_loop.current_scene.world
 		if not world.building_unlocked(type):
 			draw_rect(Rect2(Vector2(2, 2), size - Vector2(4, 4)), Color(0.85, 0.8, 0.7, 0.6))
-			draw_string(font, Vector2(0, 57), "erforsche " + Data.TECHS[def.tech].name, HORIZONTAL_ALIGNMENT_CENTER,
+			draw_string(font, Vector2(0, 52), "erforsche " + Data.TECHS[def.tech].name, HORIZONTAL_ALIGNMENT_CENTER,
 				size.x, 7, Color("6a5a40"))
 			return
 		var ok: bool = world.missing_cost(type) == ""
-		draw_string(font, Vector2(0, 57), Data.cost_text(type), HORIZONTAL_ALIGNMENT_CENTER, size.x, 8,
+		draw_string(font, Vector2(0, 52), Data.cost_text(type), HORIZONTAL_ALIGNMENT_CENTER, size.x, 7,
 			Color("4a6a2a") if ok else Color("a03020"))
 
 
