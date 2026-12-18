@@ -27,7 +27,9 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
    halten nur besetzt Land), `troops` laufen querfeldein, Zweikämpfe an der Tür (`_fight`, Stärke `strength()`),
    Eroberung `_capture`, Land je Team (`land` 1 = Spieler, 2 = Feind), zivile Gebäude in fremdem Land brennen ab.
    Kaserne + Waffenschmied (Befestigung), Festung (Kriegskunst). Feind (Team 1) wird bei der Kartenerzeugung gesetzt (passiv).
-6. Computer-Gegner
+6. ✅ Computer-Gegner (`ai.gd`): eigene vereinfachte Wirtschaft (Betriebe liefern direkt ins KI-Lager, langsamer),
+   Bauplan `PLAN`, Forschung `RESEARCH`, Türme Richtung Spieler, Angriff nach 10 min Schonzeit bei Überlegenheit.
+   Burg-Soldaten greifen bis 28 Felder an (`HQ_RANGE`), Türme 16. Fällt eine Burg: `game_ended` → Sieg/Niederlage-Fenster.
 7. Speichern, Ziele, Feinschliff
 
 ## Sicherheit
@@ -38,7 +40,8 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
 - Ein Meilenstein pro Sitzung, danach committen und stoppen.
 - Grafik nur per Code (`_draw`), keine Asset-Pipelines. Inhalte als Daten in `scripts/data.gd`.
 - Prüfen: `godot --headless --import`, dann Web-Export + kurzer Playwright-Test – sparsam mit Screenshots.
-  `index.html#demo` legt eine kleine Siedlung an, spult 90 s vor und gibt 30 Wissen.
+  `index.html#demo` legt eine kleine Siedlung an, spult 300 s vor und gibt 30 Wissen.
+  Headless-Simulationen (`godot --headless -s sim.gd` mit `World.new()` + `update()`) sind billiger als Screenshots.
   Kamera startet zentriert auf der Burg, Zoom 1,6: Kachel-Versatz (dx,dy) zur Burg ≙ Bildschirm
   ((dx−dy)·16, (dx+dy)·8) × 3,2 bei 1280×720.
 - Polygone immer über `Art.fill()` zeichnen (fängt ungültige Vielecke ab).
@@ -51,5 +54,6 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
 - `scripts/data.gd` – Gelände, Waren, Gebäude · `scripts/iso.gd` – Koordinaten
 - `scripts/art.gd` – alle Zeichnungen · `ground_layer.gd`, `object_layer.gd` (nach Tiefe sortiert), `overlay.gd` (Marker, Animationen)
 - `scripts/production.gd` – Arbeiter-Zustände, Werkstätten, Wachstum von Setzlingen/Feldern
+- `scripts/ai.gd` – Computer-Gegner
 - `scripts/unit_layer.gd` – laufende Figuren (`World.carriers`: kind traeger/bauarbeiter/rueckweg, path, i, f)
 - `scripts/hud.gd` – Oberfläche (Theme, Leisten, Baumenü, Infotafel)

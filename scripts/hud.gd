@@ -76,6 +76,7 @@ func _ready() -> void:
 	_build_info()
 	_build_research()
 	world.research_changed.connect(_on_research_changed)
+	world.game_ended.connect(_on_game_ended)
 	_toast = Label.new()
 	_toast.add_theme_color_override("font_color", Color("fff4d8"))
 	_toast.add_theme_color_override("font_outline_color", Color("2a1a0a"))
@@ -293,6 +294,40 @@ func _build_research() -> void:
 	foot.add_child(_tech_go)
 
 
+func _on_game_ended(won: bool) -> void:
+	var pc := PanelContainer.new()
+	pc.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	pc.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	pc.grow_vertical = Control.GROW_DIRECTION_BOTH
+	root.add_child(pc)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	pc.add_child(vb)
+	var title := Label.new()
+	title.text = "Sieg!" if won else "Niederlage"
+	title.add_theme_font_size_override("font_size", 22)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(title)
+	var text := Label.new()
+	text.text = "Die feindliche Burg ist gefallen. Neuland gehört dir!" if won \
+		else "Deine Burg wurde erobert. Versuch es noch einmal!"
+	vb.add_child(text)
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(hb)
+	if won:
+		var go := Button.new()
+		go.text = "Weiterspielen"
+		go.pressed.connect(func() -> void:
+			world.over = false
+			pc.queue_free())
+		hb.add_child(go)
+	var again := Button.new()
+	again.text = "Neues Spiel"
+	again.pressed.connect(func() -> void: get_tree().reload_current_scene())
+	hb.add_child(again)
+
+
 func show_research(on: bool) -> void:
 	_research_panel.visible = on
 	if on:
@@ -377,6 +412,8 @@ func show_info(b: Dictionary) -> void:
 		_upgrade_btn.visible = false
 		var n := world.attackers_for(b.id)
 		_info_label.text = "Feindlich: %s\nBesatzung: %d Soldaten" % [def.name, b.soldiers]
+		if b.id == world.enemy_hq and world.ai:
+			_info_label.text += "\nDer Feind ist in der %s." % Data.EPOCHS[world.ai.epoch]
 		if not b.queue.is_empty():
 			_info_label.text += "\nKampf tobt!"
 		_attack_btn.visible = true

@@ -19,7 +19,7 @@ const START_STOCK := {"staemme": 0, "bretter": 30, "stein": 20, "fisch": 6, "get
 	"werkzeug": 8, "waffe": 0, "erz": 0, "kohle": 0, "eisen": 0}
 const START_SETTLERS := 12
 const START_SOLDIERS := 5
-const ENEMY_GARRISON := {"burg": 4, "wachturm": 2}
+const ENEMY_GARRISON := {"burg": 7, "wachturm": 2}
 
 const TEAM_COLORS := [Color("2f6fd0"), Color("c83a32")]
 
@@ -150,6 +150,16 @@ const TECHS := {
 	"fruchtwechsel": {"name": "Fruchtwechsel", "epoch": 3, "cost": 10, "req": [], "fields": 2.0,
 		"desc": "Felder wachsen doppelt so schnell."},
 }
+
+
+## „deine Burg“ / „deinen Wachturm“ (akk) bzw. „Deine Burg“ / „Dein Wachturm“ (nom, groß).
+static func your(type: String, akk := true) -> String:
+	var female: bool = type in ["burg", "festung", "kaserne", "muehle", "baeckerei", "schmelze", "erzmine", "kohlemine"]
+	var neuter: bool = type in ["saegewerk", "wohnhaus", "lagerhaus", "lager", "gelehrtenhaus"]
+	var art := "deine" if female else ("dein" if neuter else ("deinen" if akk else "dein"))
+	if not akk:
+		art = art.capitalize()
+	return "%s %s" % [art, BUILDINGS[type].name]
 
 
 static func cost_text(type: String) -> String:

@@ -8,5 +8,5 @@ und entwickle dein Volk durch Forschung von der Holz- bis zur Dampfzeit.
 **Steuerung:** Karte ziehen zum Verschieben, Mausrad/Zwei-Finger-Zoom oder +/–, WASD/Pfeiltasten.
 Unten: Bauen, Weg, Abreißen. Rechtsklick oder Esc bricht ab.
 
-Stand: Meilenstein 5 – Soldaten, Kaserne, besetzte Wachtürme, feindliches Volk und Eroberung.
+Stand: Meilenstein 6 – ein Computer-Gegner baut, forscht und greift an. Erobere seine Burg!
 Oben rechts gibt es einen Vollbild-Knopf.

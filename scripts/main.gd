@@ -50,7 +50,7 @@ func _ready() -> void:
 	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.hash", true)) == "#demo":
 		world.demo_setup()
 		world.knowledge = 30
-		for k in 900:
+		for k in 3000:
 			world.update(0.1)
 	hud.toast("Willkommen in Neuland! Baue einen Holzfäller und verbinde ihn per Weg mit der Burg.")
 
