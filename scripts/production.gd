@@ -21,7 +21,7 @@ static func tick(w: World, b: Dictionary, delta: float) -> bool:
 		if b.state != "verarbeiten" and def.has("limit") and w.stock.get(def.makes, 0) + b.out >= def.limit:
 			b.note = "Genug %s im Lager – Pause." % Data.WARE_NAMES[def.makes]
 			return false
-		return _process(b, def, delta)
+		return _process(w, b, def, delta)
 	return false
 
 
@@ -47,12 +47,17 @@ static func _house(w: World, b: Dictionary, def: Dictionary, delta: float) -> bo
 	return false
 
 
-static func _process(b: Dictionary, def: Dictionary, delta: float) -> bool:
+static func _process(w: World, b: Dictionary, def: Dictionary, delta: float) -> bool:
 	var inputs: Dictionary = def.inputs
 	if b.state == "verarbeiten":
-		b.timer += delta
+		b.timer += delta * w.work_speed(b)
 		if b.timer >= def.work:
-			b.out += 1
+			if def.makes == "wissen":
+				w.knowledge += 1
+				w.stock_changed.emit()
+				w.research_changed.emit()
+			else:
+				b.out += 1
 			b.state = "drinnen"
 			return true
 		return false
@@ -91,18 +96,18 @@ static func _gather(w: World, b: Dictionary, def: Dictionary, delta: float) -> b
 			b.wpos = home
 			b.state = "hin"
 		"hin":
-			if _walk(b, Vector2(b.wtarget), delta):
+			if _walk(b, Vector2(b.wtarget), delta * w.work_speed(b)):
 				b.state = "arbeiten"
 				b.timer = 0.0
 		"arbeiten":
-			b.timer += delta
+			b.timer += delta * w.work_speed(b)
 			if b.timer >= def.work:
 				b.carry = _finish_work(w, def.gather, b.wtarget)
 				w.reserved.erase(b.wtarget)
 				b.state = "zurueck"
 				return true
 		"zurueck":
-			if _walk(b, home, delta):
+			if _walk(b, home, delta * w.work_speed(b)):
 				if b.carry != "":
 					b.out += 1
 					b.carry = ""
@@ -201,7 +206,7 @@ static func _finish_work(w: World, kind: String, c: Vector2i) -> String:
 				return "getreide"
 			if _free_ground(w, c):
 				w.field[i] = 1
-				w.grow[i] = FIELD_STEP
+				w.grow[i] = FIELD_STEP / w.bonus("fields")
 				w._astar_dirty = true
 	return ""
 
@@ -220,5 +225,5 @@ static func grow_tick(w: World, delta: float) -> bool:
 		elif w.field[i] > 0 and w.field[i] < 4:
 			w.field[i] += 1
 			if w.field[i] < 4:
-				w.grow[i] = FIELD_STEP
+				w.grow[i] = FIELD_STEP / w.bonus("fields")
 	return changed

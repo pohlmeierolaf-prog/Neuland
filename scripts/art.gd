@@ -11,6 +11,9 @@ const STONE := Color("a9a397")
 const SLATE := Color("5d6b80")
 const WOOD := Color("9a6a3a")
 
+## Ausbaustufe des gerade gezeichneten Gebäudes (färbt Wände und Dach von house()).
+static var level := 1
+
 
 ## Vieleck nur zeichnen, wenn es gültig ist (fängt entartete Formen ab).
 static func fill(ci: CanvasItem, pts: PackedVector2Array, col: Color, outline := true) -> void:
@@ -101,7 +104,17 @@ static func house(ci: CanvasItem, p: Vector2, hw: float, wh: float, rh: float, w
 	var T := p + Vector2(0, -hh)
 	var B := p + Vector2(0, hh)
 	var up := Vector2(0, -wh)
+	if level >= 2:
+		wall = wall.lerp(Color("c8c0b0"), 0.7)
+		timber = false
+	if level >= 3:
+		roof = SLATE.darkened(0.1)
+		wh += 2.0
+		up = Vector2(0, -wh)
 	fill(ci, PackedVector2Array([L, B, B + up, L + up]), wall)
+	if level >= 2:
+		for k in [0.25, 0.5, 0.75]:
+			ci.draw_line(L.lerp(B, 0.0) + up * k, B + up * k, wall.darkened(0.15), 1.0)
 	fill(ci, PackedVector2Array([B, R, R + up, B + up]), wall.darkened(0.25))
 	if timber:
 		for k in [0.33, 0.66]:
@@ -158,7 +171,17 @@ static func woodpile(ci: CanvasItem, p: Vector2) -> void:
 		ci.draw_circle(q, 1.4, Color("c99a5a"))
 
 
-static func building(ci: CanvasItem, type: String, p: Vector2, progress := 1.0, team := Color("2f6fd0"), t := 0.0) -> void:
+static func building(ci: CanvasItem, type: String, p: Vector2, progress := 1.0, team := Color("2f6fd0"), t := 0.0,
+		lvl := 1) -> void:
+	level = lvl
+	_building(ci, type, p, progress, team)
+	if lvl >= 3 and progress >= 1.0:
+		var big: bool = Data.BUILDINGS[type].size == 2
+		flag(ci, p + Vector2(-6 if not big else -14, -18 if not big else -30), Color("d8b030"))
+	level = 1
+
+
+static func _building(ci: CanvasItem, type: String, p: Vector2, progress: float, team: Color) -> void:
 	var big: bool = Data.BUILDINGS[type].size == 2
 	var c := p + (Vector2(0, -8) if big else Vector2.ZERO)
 	if progress < 1.0:
@@ -223,6 +246,33 @@ static func building(ci: CanvasItem, type: String, p: Vector2, progress := 1.0, 
 			house(ci, c, 10, 9, 7, STONE.lightened(0.3), SLATE)
 			ci.draw_line(c + Vector2(-12, 6), c + Vector2(-7, 1), Color("6b4528"), 1.5)
 			ci.draw_rect(Rect2(c + Vector2(-8.5, 0), Vector2(3, 2)), Color("8a8e92"))
+		"gelehrtenhaus":
+			shadow(ci, c, 12)
+			house(ci, c + Vector2(-2, 0), 9, 10, 7, Color("e8e0d0"), Color("6a5a8a"))
+			tower(ci, c + Vector2(8, 3), 4, 16, Color("e8e0d0"), Color("6a5a8a"))
+			ci.draw_circle(c + Vector2(8, -24), 1.2, Color("f0d040"))
+		"erzmine", "kohlemine":
+			shadow(ci, c, 12)
+			var dark := Color("2a2420")
+			fill(ci, PackedVector2Array([c + Vector2(-10, 2), c + Vector2(-6, -10), c + Vector2(6, -12), c + Vector2(10, 0),
+				c + Vector2(0, 5)]), Color("7c7366"))
+			fill(ci, PackedVector2Array([c + Vector2(-4, 2), c + Vector2(-4, -6), c + Vector2(0, -8), c + Vector2(4, -6),
+				c + Vector2(4, 3)]), dark)
+			ci.draw_line(c + Vector2(-5, 3), c + Vector2(-5, -7), WOOD, 1.5)
+			ci.draw_line(c + Vector2(5, 3), c + Vector2(5, -7), WOOD, 1.5)
+			ci.draw_line(c + Vector2(-6, -7), c + Vector2(6, -9), WOOD, 1.5)
+			ci.draw_rect(Rect2(c + Vector2(6, 0), Vector2(6, 4)), Color("6a4a28"))
+			var heap := Color("8a5a40") if type == "erzmine" else Color("1e1e22")
+			ci.draw_circle(c + Vector2(9, -0.5), 2.2, heap)
+			if level >= 2:
+				ci.draw_rect(Rect2(c + Vector2(-12, -14), Vector2(5, 14)), Color("c8c0b0"))
+				ci.draw_rect(Rect2(c + Vector2(-12, -14), Vector2(5, 14)), OUTLINE, false, 1.0)
+		"schmelze":
+			shadow(ci, c, 12)
+			house(ci, c, 10, 8, 6, STONE.darkened(0.1), SLATE)
+			ci.draw_rect(Rect2(c + Vector2(3, -24), Vector2(5, 14)), Color("8a5a40"))
+			ci.draw_rect(Rect2(c + Vector2(3, -24), Vector2(5, 14)), OUTLINE, false, 1.0)
+			ci.draw_circle(c + Vector2(-5, 3), 1.6, Color("ff9030"))
 		"lager":
 			shadow(ci, c, 24)
 			house(ci, c, 20, 13, 11, Color("c9a77a"), Color("8a5a3a"), true, false)
@@ -353,6 +403,27 @@ static func ware_icon(ci: CanvasItem, ware: String, p: Vector2) -> void:
 			ci.draw_line(p + Vector2(-5, 5), p + Vector2(3, -3), Color("8a5a2e"), 2.0)
 			fill(ci, PackedVector2Array([p + Vector2(0, -6), p + Vector2(6, 0), p + Vector2(4, 2), p + Vector2(-2, -4)]),
 				Color("9aa0a6"))
+		"erz":
+			fill(ci, PackedVector2Array([p + Vector2(-6, 3), p + Vector2(-3, -4), p + Vector2(3, -5), p + Vector2(6, 1),
+				p + Vector2(2, 4)]), Color("7a5a48"))
+			ci.draw_circle(p + Vector2(-1, -1), 1.2, Color("d08a50"))
+			ci.draw_circle(p + Vector2(3, 0), 1.0, Color("d08a50"))
+		"kohle":
+			fill(ci, PackedVector2Array([p + Vector2(-6, 3), p + Vector2(-4, -3), p + Vector2(2, -5), p + Vector2(6, 0),
+				p + Vector2(3, 4)]), Color("26262a"))
+			ci.draw_line(p + Vector2(-3, -2), p + Vector2(1, -4), Color("5a5a62"), 1.0)
+		"eisen":
+			fill(ci, PackedVector2Array([p + Vector2(-6, 2), p + Vector2(-3, -3), p + Vector2(6, -3), p + Vector2(3, 2)]),
+				Color("aab0b8"))
+			fill(ci, PackedVector2Array([p + Vector2(-6, 2), p + Vector2(3, 2), p + Vector2(3, 4), p + Vector2(-6, 4)]),
+				Color("707880"))
+		"wissen":
+			fill(ci, PackedVector2Array([p + Vector2(-6, -4), p + Vector2(0, -2), p + Vector2(0, 5), p + Vector2(-6, 3)]),
+				Color("f0e8d0"))
+			fill(ci, PackedVector2Array([p + Vector2(0, -2), p + Vector2(6, -4), p + Vector2(6, 3), p + Vector2(0, 5)]),
+				Color("e0d8c0"))
+			ci.draw_line(p + Vector2(-4, -1), p + Vector2(-1, 0), Color("6a5a8a"), 1.0)
+			ci.draw_line(p + Vector2(1, 0), p + Vector2(4, -1), Color("6a5a8a"), 1.0)
 		"siedler":
 			ci.draw_circle(p + Vector2(0, -4), 2.5, Color("e8c8a0"))
 			ci.draw_rect(Rect2(p + Vector2(-3.5, -1.5), Vector2(7, 6)), Color("3a6ab0"))

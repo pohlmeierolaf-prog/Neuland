@@ -10,6 +10,16 @@ var world: World
 var root := Control.new()
 var _stock_labels := {}
 var _settler_label: Label
+var _era_label: Label
+var _knowledge_label: Label
+var _iron_nodes: Array[Control] = []
+var _upgrade_btn: Button
+var _info_id := -1
+var _research_panel: PanelContainer
+var _research_title: Label
+var _tech_desc: Label
+var _tech_go: Button
+var _tech_selected := ""
 var _build_panel: PanelContainer
 var _mode_label: Label
 var _mode_panel: PanelContainer
@@ -62,6 +72,8 @@ func _ready() -> void:
 	_build_menu()
 	_build_mode_bar()
 	_build_info()
+	_build_research()
+	world.research_changed.connect(_on_research_changed)
 	_toast = Label.new()
 	_toast.add_theme_color_override("font_color", Color("fff4d8"))
 	_toast.add_theme_color_override("font_outline_color", Color("2a1a0a"))
@@ -99,15 +111,23 @@ func _build_top_bar() -> void:
 		l.tooltip_text = Data.WARE_NAMES[w]
 		hb.add_child(l)
 		_stock_labels[w] = l
+		if w in Data.IRON_WARES:
+			_iron_nodes.append(icon)
+			_iron_nodes.append(l)
 	var si := WareIcon.new()
 	si.ware = "siedler"
 	hb.add_child(si)
 	_settler_label = Label.new()
 	_settler_label.tooltip_text = "Siedler: frei / gesamt"
 	hb.add_child(_settler_label)
-	var era := Label.new()
-	era.text = "· Holzzeit"
-	hb.add_child(era)
+	var ki := WareIcon.new()
+	ki.ware = "wissen"
+	hb.add_child(ki)
+	_knowledge_label = Label.new()
+	_knowledge_label.tooltip_text = "Wissen zum Erforschen"
+	hb.add_child(_knowledge_label)
+	_era_label = Label.new()
+	hb.add_child(_era_label)
 	var fs := Button.new()
 	fs.text = "Vollbild"
 	fs.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -134,9 +154,11 @@ func _build_toolbar() -> void:
 		hb.add_child(b)
 	var r := Button.new()
 	r.text = "Forschung"
-	r.disabled = true
-	r.tooltip_text = "Kommt in Meilenstein 4"
 	r.custom_minimum_size = Vector2(64, 24)
+	r.pressed.connect(func() -> void:
+		var open := not _research_panel.visible
+		tool_chosen.emit("abbrechen")
+		show_research(open))
 	hb.add_child(r)
 	var zoom := VBoxContainer.new()
 	zoom.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
@@ -161,7 +183,7 @@ func _build_menu() -> void:
 	_build_panel.visible = false
 	root.add_child(_build_panel)
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 6
 	_build_panel.add_child(grid)
 	for type in Data.BUILD_MENU:
 		var b := BuildButton.new()
@@ -196,10 +218,88 @@ func _build_info() -> void:
 	_info_panel.custom_minimum_size = Vector2(150, 0)
 	_info_panel.visible = false
 	root.add_child(_info_panel)
+	var vb := VBoxContainer.new()
+	_info_panel.add_child(vb)
 	_info_label = Label.new()
 	_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	_info_label.custom_minimum_size = Vector2(150, 0)
-	_info_panel.add_child(_info_label)
+	_info_label.custom_minimum_size = Vector2(160, 0)
+	vb.add_child(_info_label)
+	_upgrade_btn = Button.new()
+	_upgrade_btn.pressed.connect(func() -> void: toast(world.upgrade(_info_id)))
+	vb.add_child(_upgrade_btn)
+
+
+func _build_research() -> void:
+	_research_panel = PanelContainer.new()
+	_research_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_research_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_research_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_research_panel.visible = false
+	root.add_child(_research_panel)
+	var vb := VBoxContainer.new()
+	_research_panel.add_child(vb)
+	var head := HBoxContainer.new()
+	vb.add_child(head)
+	_research_title = Label.new()
+	_research_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(_research_title)
+	var close := Button.new()
+	close.text = "Schließen"
+	close.pressed.connect(show_research.bind(false))
+	head.add_child(close)
+	var cols := HBoxContainer.new()
+	vb.add_child(cols)
+	for e in Data.EPOCHS.size():
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 2)
+		cols.add_child(col)
+		var title := Label.new()
+		title.text = Data.EPOCHS[e]
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(title)
+		for id in Data.TECHS:
+			if Data.TECHS[id].epoch != e:
+				continue
+			var tb := TechButton.new()
+			tb.tech = id
+			tb.hud = self
+			tb.pressed.connect(func() -> void:
+				_tech_selected = tb.tech
+				refresh_research())
+			col.add_child(tb)
+	var foot := HBoxContainer.new()
+	vb.add_child(foot)
+	_tech_desc = Label.new()
+	_tech_desc.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_tech_desc.custom_minimum_size = Vector2(440, 28)
+	_tech_desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(_tech_desc)
+	_tech_go = Button.new()
+	_tech_go.text = "Erforschen"
+	_tech_go.pressed.connect(func() -> void:
+		toast(world.research(_tech_selected))
+		refresh_research())
+	foot.add_child(_tech_go)
+
+
+func show_research(on: bool) -> void:
+	_research_panel.visible = on
+	if on:
+		refresh_research()
+
+
+func refresh_research() -> void:
+	_research_title.text = "Forschung  ·  Wissen: %d  ·  %s" % [world.knowledge, Data.EPOCHS[world.epoch]]
+	if _tech_selected == "":
+		_tech_desc.text = "Tippe eine Forschung an. Wissen erzeugen Gelehrte im Gelehrtenhaus."
+		_tech_go.disabled = true
+	else:
+		var t: Dictionary = Data.TECHS[_tech_selected]
+		var err := world.research_error(_tech_selected)
+		_tech_desc.text = "%s (%d Wissen): %s%s" % [t.name, t.cost, t.desc, "" if err == "" else "\n" + err]
+		_tech_go.disabled = err != ""
+	for b in get_tree().get_nodes_in_group("tech_buttons"):
+		b.queue_redraw()
 
 
 func _toggle_fullscreen() -> void:
@@ -218,12 +318,23 @@ func _toggle_fullscreen() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 
+func _on_research_changed() -> void:
+	refresh_stock()
+	if _research_panel.visible:
+		refresh_research()
+
+
 func refresh_stock() -> void:
 	for w in _stock_labels:
 		_stock_labels[w].text = str(world.stock.get(w, 0))
 	if _settler_label:
 		_settler_label.text = "%d / %d" % [world.settlers, world.population()]
+	_knowledge_label.text = str(world.knowledge)
+	_era_label.text = "· " + Data.EPOCHS[world.epoch]
+	for n in _iron_nodes:
+		n.visible = world.epoch >= 2
 	for b in get_tree().get_nodes_in_group("build_buttons"):
+		b.disabled = not world.building_unlocked(b.type)
 		b.queue_redraw()
 
 
@@ -244,7 +355,9 @@ func set_mode_text(text: String) -> void:
 func show_info(b: Dictionary) -> void:
 	if b.is_empty():
 		_info_panel.visible = false
+		_info_id = -1
 		return
+	_info_id = b.id
 	var def: Dictionary = Data.BUILDINGS[b.type]
 	var status := ""
 	if b.done:
@@ -263,7 +376,19 @@ func show_info(b: Dictionary) -> void:
 			status += "\nIm Bau: %d %%" % int(b.progress * 100)
 		else:
 			status += "\nWartet auf Material."
-	_info_label.text = "%s\n%s\n%s" % [def.name, def.info, status]
+	var title: String = def.name
+	if b.get("level", 1) > 1:
+		title += " – %s" % Data.UPGRADES[b.level - 1].name
+	_info_label.text = "%s\n%s\n%s" % [title, def.info, status]
+	_upgrade_btn.visible = b.done and def.get("worker", false) and b.level < 3 \
+		and world.has_tech(Data.UPGRADES[b.level].tech)
+	if _upgrade_btn.visible:
+		var up: Dictionary = Data.UPGRADES[b.level]
+		var parts: Array[String] = []
+		for w in up.cost:
+			parts.append("%d %s" % [up.cost[w], Data.WARE_NAMES[w]])
+		_upgrade_btn.text = "Ausbau %s (%s)" % [up.to, ", ".join(parts)]
+		_upgrade_btn.disabled = world.upgrade_error(b) != ""
 	_info_panel.visible = true
 	_info_panel.reset_size()
 
@@ -286,7 +411,9 @@ func _done_status(b: Dictionary, def: Dictionary) -> String:
 		for k in inputs:
 			parts.append("%s %d" % [Data.WARE_NAMES[k], b.input.get(k, 0)])
 		lines.append("Vorrat: " + ", ".join(parts))
-	if def.has("makes"):
+	if def.get("worker", false):
+		lines.append("Tempo: %d %%" % roundi(world.work_speed(b) * 100))
+	if def.has("makes") and def.makes != "wissen":
 		lines.append("Fertig an der Fahne: %d %s" % [b.out, Data.WARE_NAMES[def.makes]])
 	if b.note != "":
 		lines.append(b.note)
@@ -318,7 +445,7 @@ class BuildButton extends Button:
 	var type := ""
 
 	func _ready() -> void:
-		custom_minimum_size = Vector2(96, 62)
+		custom_minimum_size = Vector2(98, 62)
 		add_to_group("build_buttons")
 
 	func _draw() -> void:
@@ -333,6 +460,40 @@ class BuildButton extends Button:
 		draw_string(font, Vector2(0, 46), def.name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 10, Color("3a2a18"))
 		var main_loop := Engine.get_main_loop() as SceneTree
 		var world: World = main_loop.current_scene.world
+		if not world.building_unlocked(type):
+			draw_rect(Rect2(Vector2(2, 2), size - Vector2(4, 4)), Color(0.85, 0.8, 0.7, 0.6))
+			draw_string(font, Vector2(0, 57), "erforsche " + Data.TECHS[def.tech].name, HORIZONTAL_ALIGNMENT_CENTER,
+				size.x, 7, Color("6a5a40"))
+			return
 		var ok: bool = world.missing_cost(type) == ""
 		draw_string(font, Vector2(0, 57), Data.cost_text(type), HORIZONTAL_ALIGNMENT_CENTER, size.x, 8,
 			Color("4a6a2a") if ok else Color("a03020"))
+
+
+## Knopf im Forschungsbaum.
+class TechButton extends Button:
+	var tech := ""
+	var hud: Hud
+
+	func _ready() -> void:
+		custom_minimum_size = Vector2(138, 30)
+		add_to_group("tech_buttons")
+
+	func _draw() -> void:
+		var w: World = hud.world
+		var t: Dictionary = Data.TECHS[tech]
+		var col := Color(0, 0, 0, 0)
+		var sub := "%d Wissen" % t.cost
+		if w.techs.has(tech):
+			col = Color(0.35, 0.65, 0.3, 0.35)
+			sub = "erforscht"
+		elif w.research_error(tech) == "":
+			col = Color(1.0, 0.85, 0.3, 0.35)
+		elif t.epoch > w.epoch:
+			col = Color(0.4, 0.35, 0.3, 0.3)
+		draw_rect(Rect2(Vector2(2, 2), size - Vector2(4, 5)), col)
+		if hud._tech_selected == tech:
+			draw_rect(Rect2(Vector2(1, 1), size - Vector2(2, 3)), Color("3a2a18"), false, 1.5)
+		var font := get_theme_default_font()
+		draw_string(font, Vector2(0, 13), t.name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 10, Color("3a2a18"))
+		draw_string(font, Vector2(0, 24), sub, HORIZONTAL_ALIGNMENT_CENTER, size.x, 8, Color("5a4a30"))

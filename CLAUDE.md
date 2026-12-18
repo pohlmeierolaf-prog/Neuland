@@ -20,7 +20,9 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
 3. ✅ Produktionsketten (`production.gd`): Sammler (Holzfäller, Förster, Steinbruch, Fischer, Bauernhof mit Feldern) und
    Werkstätten (Sägewerk, Mühle, Bäckerei, Werkzeugmacher). Arbeiter brauchen Werkzeug, Wohnhaus braucht Nahrung.
    Alles läuft übers Lager: Abholer holen Waren an der Fahne, Träger liefern Rohstoffe (max. 2 je Sorte). Vollbild-Knopf.
-4. Forschung und Epochen, Gebäude-Aufwertungen
+4. ✅ Forschung (`Data.TECHS`, 20 Techniken in 4 Epochen, `World.research`), Wissen aus dem Gelehrtenhaus, Gebäude mit
+   `"tech"` gesperrt, Boni (`World.bonus`, `work_speed`), Ausbau Stufe 2/3 (`Data.UPGRADES`, `Art.level` färbt Häuser),
+   Eisenzeit: Erz-/Kohlemine am Berg, Schmelzhütte → Eisen
 5. Soldaten, Wachtürme, Eroberung
 6. Computer-Gegner
 7. Speichern, Ziele, Feinschliff
@@ -33,7 +35,7 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
 - Ein Meilenstein pro Sitzung, danach committen und stoppen.
 - Grafik nur per Code (`_draw`), keine Asset-Pipelines. Inhalte als Daten in `scripts/data.gd`.
 - Prüfen: `godot --headless --import`, dann Web-Export + kurzer Playwright-Test – sparsam mit Screenshots.
-  `index.html#demo` legt eine kleine Siedlung an und spult 90 s vor.
+  `index.html#demo` legt eine kleine Siedlung an, spult 90 s vor und gibt 30 Wissen.
   Kamera startet zentriert auf der Burg, Zoom 1,6: Kachel-Versatz (dx,dy) zur Burg ≙ Bildschirm
   ((dx−dy)·16, (dx+dy)·8) × 3,2 bei 1280×720.
 - Polygone immer über `Art.fill()` zeichnen (fängt ungültige Vielecke ab).

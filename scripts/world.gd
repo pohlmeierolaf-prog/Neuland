@@ -30,6 +30,10 @@ var _next_id := 1
 var _astar := AStarGrid2D.new()
 var _astar_dirty := true
 var settlers := 0
+var techs := {}        # erforschte Techniken
+var epoch := 0
+var knowledge := 0     # Wissen zum Erforschen
+signal research_changed
 var carriers: Array[Dictionary] = []
 var _dispatch_timer := 0.0
 
@@ -65,6 +69,9 @@ func generate(seed_value: int) -> void:
 	bmap.fill(-1)
 	buildings.clear()
 	stock = Data.START_STOCK.duplicate()
+	techs.clear()
+	epoch = 0
+	knowledge = 0
 	settlers = Data.START_SETTLERS
 	carriers.clear()
 	var rng := RandomNumberGenerator.new()
@@ -213,6 +220,8 @@ func placement_error(type: String, c: Vector2i) -> String:
 	var d := door(c)
 	if not road_passable(d):
 		return "Vor der Tür ist kein Platz für die Fahne."
+	if Data.BUILDINGS[type].get("mine", false) and not _near(c, Data.BERG, 1):
+		return "Eine Mine muss direkt am Berg stehen."
 	if Data.BUILDINGS[type].get("water", false) and not _near(c, Data.WASSER, 2):
 		return "Der Fischer muss nah am Wasser stehen."
 	return ""
@@ -252,6 +261,7 @@ func place(type: String, c: Vector2i, instant := false) -> int:
 		b.builder_sent = false
 	b.timer = 0.0
 	b.made = 0
+	b.level = 1
 	# Betrieb: Eingangslager, fertige Waren an der Fahne, Arbeiter
 	b.input = {}
 	b.in_sent = {}
@@ -365,7 +375,7 @@ func update(delta: float) -> bool:
 		if not b.builder or not _materials_complete(b):
 			continue
 		var before := int(b.progress * 10.0)
-		b.progress = minf(1.0, b.progress + delta / def.time)
+		b.progress = minf(1.0, b.progress + delta * bonus("build") / def.time)
 		if int(b.progress * 10.0) != before:
 			visual = true
 		if b.progress >= 1.0:
@@ -518,7 +528,7 @@ func _move_carriers(delta: float) -> bool:
 		while c.i < path.size() - 1:
 			var step: Vector2i = path[c.i + 1] - path[c.i]
 			var length := 1.41 if step.x != 0 and step.y != 0 else 1.0
-			c.f += dt * CARRIER_SPEED / length
+			c.f += dt * CARRIER_SPEED * bonus("carrier") / length
 			dt = 0.0
 			if c.f < 1.0:
 				break
@@ -616,6 +626,8 @@ func _recompute_land() -> void:
 	for id in buildings:
 		var b: Dictionary = buildings[id]
 		var r: int = Data.BUILDINGS[b.type].get("land", 0)
+		if b.type == "wachturm":
+			r += int(bonus("tower", 0.0))
 		if r == 0 or not b.done:
 			continue
 		for dy in range(-r, r + 1):
@@ -629,7 +641,7 @@ func _recompute_land() -> void:
 func demo_setup() -> void:
 	var hq: Vector2i = buildings[hq_id].pos
 	var hd := door(hq)
-	for t in ["holzfaeller", "saegewerk", "steinbruch", "foerster", "bauernhof", "werkzeugmacher", "wohnhaus"]:
+	for t in ["holzfaeller", "saegewerk", "steinbruch", "foerster", "fischer", "gelehrtenhaus", "werkzeugmacher", "wohnhaus"]:
 		var done := false
 		for r in range(2, 9):
 			for dy in range(-r, r + 1):
@@ -644,3 +656,96 @@ func demo_setup() -> void:
 						continue
 					build_road(p)
 					done = true
+
+
+# --- Forschung -------------------------------------------------------------
+
+func has_tech(id: String) -> bool:
+	return id == "" or techs.has(id)
+
+
+func building_unlocked(type: String) -> bool:
+	return has_tech(Data.BUILDINGS[type].get("tech", ""))
+
+
+## Leerer Text = erforschbar.
+func research_error(id: String) -> String:
+	var t: Dictionary = Data.TECHS[id]
+	if techs.has(id):
+		return "Schon erforscht."
+	if t.epoch > epoch:
+		return "Erst in der %s möglich." % Data.EPOCHS[t.epoch]
+	for r in t.req:
+		if not techs.has(r):
+			return "Benötigt zuerst: %s." % Data.TECHS[r].name
+	if knowledge < t.cost:
+		return "Zu wenig Wissen (%d von %d)." % [knowledge, t.cost]
+	return ""
+
+
+func research(id: String) -> String:
+	var err := research_error(id)
+	if err != "":
+		return err
+	var t: Dictionary = Data.TECHS[id]
+	knowledge -= t.cost
+	techs[id] = true
+	if t.has("epoch_up"):
+		epoch = t.epoch_up
+	if t.has("tower"):
+		_recompute_land()
+		_changed()
+	research_changed.emit()
+	stock_changed.emit()
+	return "%s erforscht!" % t.name if not t.has("epoch_up") else "Die %s beginnt!" % Data.EPOCHS[epoch]
+
+
+## Multiplikator aller erforschten Boni einer Art (carrier, build, fields) bzw. Summe (tower).
+func bonus(kind: String, base := 1.0) -> float:
+	var v := base
+	for id in techs:
+		var t: Dictionary = Data.TECHS[id]
+		if t.has(kind):
+			v = v + t[kind] if kind == "tower" else v * t[kind]
+	return v
+
+
+## Arbeitstempo eines Betriebs: Ausbaustufe × Forschung.
+func work_speed(b: Dictionary) -> float:
+	var f: float = Data.LEVEL_SPEED[b.get("level", 1) - 1]
+	for id in techs:
+		var boost: Dictionary = Data.TECHS[id].get("boost", {})
+		if boost.has("types") and b.type in boost.types:
+			f *= boost.f
+	return f
+
+
+func upgrade_error(b: Dictionary) -> String:
+	var def: Dictionary = Data.BUILDINGS[b.type]
+	if not b.done or not def.get("worker", false):
+		return "Dieses Gebäude kann nicht ausgebaut werden."
+	if b.level >= 3:
+		return "Höchste Stufe erreicht."
+	var up: Dictionary = Data.UPGRADES[b.level]
+	if not techs.has(up.tech):
+		return "Benötigt Forschung: %s." % Data.TECHS[up.tech].name
+	for w in up.cost:
+		if stock.get(w, 0) < up.cost[w]:
+			return "Nicht genug %s." % Data.WARE_NAMES[w]
+	return ""
+
+
+func upgrade(id: int) -> String:
+	var b: Dictionary = buildings.get(id, {})
+	if b.is_empty():
+		return ""
+	var err := upgrade_error(b)
+	if err != "":
+		return err
+	var up: Dictionary = Data.UPGRADES[b.level]
+	for w in up.cost:
+		stock[w] -= up.cost[w]
+	b.level += 1
+	stock_changed.emit()
+	objects_changed.emit()
+	return "%s %s ausgebaut." % [Data.BUILDINGS[b.type].name, up.to]

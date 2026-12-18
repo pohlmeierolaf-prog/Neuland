@@ -49,6 +49,7 @@ func _ready() -> void:
 	hud.zoom_pressed.connect(func(f: float) -> void: _zoom_at(get_viewport_rect().size * 0.5, f))
 	if OS.has_feature("web") and str(JavaScriptBridge.eval("location.hash", true)) == "#demo":
 		world.demo_setup()
+		world.knowledge = 30
 		for k in 900:
 			world.update(0.1)
 	hud.toast("Willkommen in Neuland! Baue einen Holzfäller und verbinde ihn per Weg mit der Burg.")
@@ -184,6 +185,9 @@ func _on_tool(tool: String) -> void:
 
 func _on_building_chosen(type: String) -> void:
 	hud.show_build_menu(false)
+	if not world.building_unlocked(type):
+		hud.toast("Erst erforschen: %s." % Data.TECHS[Data.BUILDINGS[type].tech].name)
+		return
 	_cancel()
 	mode = Mode.PLACE
 	place_type = type
@@ -199,6 +203,7 @@ func _cancel() -> void:
 	hud.show_info({})
 	hud.set_mode_text("")
 	hud.show_build_menu(false)
+	hud.show_research(false)
 
 
 func _refresh_markers() -> void:

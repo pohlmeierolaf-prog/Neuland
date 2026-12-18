@@ -10,12 +10,13 @@ const BERG := 3
 
 const TERRAIN_COLORS := [Color("3d7fa8"), Color("d8c58a"), Color("79a94a"), Color("8a8070")]
 
-const WARE_NAMES := {"staemme": "Stämme", "bretter": "Bretter", "stein": "Stein", "fisch": "Fisch",
-	"getreide": "Getreide", "mehl": "Mehl", "brot": "Brot", "werkzeug": "Werkzeug", "nahrung": "Nahrung"}
-const WARE_ORDER := ["staemme", "bretter", "stein", "fisch", "getreide", "mehl", "brot", "werkzeug"]
+const WARE_NAMES := {"erz": "Erz", "kohle": "Kohle", "eisen": "Eisen", "staemme": "Stämme", "bretter": "Bretter", "stein": "Stein", "fisch": "Fisch",
+	"getreide": "Getreide", "mehl": "Mehl", "brot": "Brot", "werkzeug": "Werkzeug", "nahrung": "Nahrung", "wissen": "Wissen"}
+const WARE_ORDER := ["staemme", "bretter", "stein", "fisch", "getreide", "mehl", "brot", "werkzeug", "erz", "kohle", "eisen"]
+const IRON_WARES := ["erz", "kohle", "eisen"]  # erst ab der Eisenzeit in der Leiste
 const FOODS := ["brot", "fisch"]  # was als „Nahrung“ zählt, in dieser Reihenfolge bevorzugt
 const START_STOCK := {"staemme": 0, "bretter": 30, "stein": 20, "fisch": 6, "getreide": 0, "mehl": 0, "brot": 0,
-	"werkzeug": 8}
+	"werkzeug": 8, "erz": 0, "kohle": 0, "eisen": 0}
 const START_SETTLERS := 12
 
 const TEAM_COLORS := [Color("2f6fd0"), Color("c83a32")]
@@ -41,16 +42,16 @@ const BUILDINGS := {
 	"fischer": {"name": "Fischer", "size": 1, "cost": {"bretter": 2}, "time": 15.0, "water": true,
 		"worker": true, "tool": true, "gather": "fish", "radius": 5, "makes": "fisch", "work": 6.0,
 		"info": "Angelt am Ufer. Muss nah am Wasser stehen."},
-	"bauernhof": {"name": "Bauernhof", "size": 2, "cost": {"bretter": 4, "stein": 1}, "time": 25.0,
+	"bauernhof": {"name": "Bauernhof", "tech": "ackerbau", "size": 2, "cost": {"bretter": 4, "stein": 1}, "time": 25.0,
 		"worker": true, "tool": true, "gather": "field", "radius": 3, "makes": "getreide", "work": 3.0,
 		"info": "Sät Felder und erntet Getreide."},
 	"saegewerk": {"name": "Sägewerk", "size": 2, "cost": {"bretter": 3, "stein": 2}, "time": 25.0,
 		"worker": true, "tool": true, "inputs": {"staemme": 1}, "makes": "bretter", "work": 6.0,
 		"info": "Sägt Stämme zu Brettern."},
-	"muehle": {"name": "Mühle", "size": 1, "cost": {"bretter": 3, "stein": 2}, "time": 20.0,
+	"muehle": {"name": "Mühle", "tech": "ackerbau", "size": 1, "cost": {"bretter": 3, "stein": 2}, "time": 20.0,
 		"worker": true, "tool": true, "inputs": {"getreide": 1}, "makes": "mehl", "work": 7.0,
 		"info": "Mahlt Getreide zu Mehl."},
-	"baeckerei": {"name": "Bäckerei", "size": 1, "cost": {"bretter": 2, "stein": 2}, "time": 20.0,
+	"baeckerei": {"name": "Bäckerei", "tech": "ackerbau", "size": 1, "cost": {"bretter": 2, "stein": 2}, "time": 20.0,
 		"worker": true, "tool": true, "inputs": {"mehl": 1}, "makes": "brot", "work": 7.0,
 		"info": "Backt Brot aus Mehl."},
 	"werkzeugmacher": {"name": "Werkzeugmacher", "size": 1, "cost": {"bretter": 3, "stein": 1}, "time": 20.0,
@@ -59,14 +60,84 @@ const BUILDINGS := {
 	"wohnhaus": {"name": "Wohnhaus", "size": 1, "cost": {"bretter": 3, "stein": 1}, "time": 20.0, "houses": 6,
 		"inputs": {"nahrung": 1},
 		"info": "Bis zu 6 neue Siedler ziehen ein, jeder braucht 1 Nahrung (Brot oder Fisch)."},
-	"lager": {"name": "Lagerhaus", "size": 2, "cost": {"bretter": 4, "stein": 3}, "time": 25.0, "storage": true,
+	"lager": {"name": "Lagerhaus", "tech": "vorratshaltung", "size": 2, "cost": {"bretter": 4, "stein": 3}, "time": 25.0, "storage": true,
 		"info": "Zweites Warenlager. Träger nutzen immer das nächste Lager."},
+	"gelehrtenhaus": {"name": "Gelehrtenhaus", "size": 1, "cost": {"bretter": 3, "stein": 3}, "time": 25.0,
+		"worker": true, "inputs": {"nahrung": 1}, "makes": "wissen", "work": 15.0,
+		"info": "Ein Gelehrter forscht und braucht dafür Nahrung. Erzeugt Wissen."},
+	"erzmine": {"name": "Erzmine", "size": 1, "cost": {"bretter": 4, "stein": 2}, "time": 25.0, "mine": true,
+		"tech": "bergbau", "worker": true, "tool": true, "inputs": {"nahrung": 1}, "makes": "erz", "work": 8.0,
+		"info": "Fördert Erz aus dem Berg. Muss am Berg stehen, braucht Nahrung."},
+	"kohlemine": {"name": "Kohlemine", "size": 1, "cost": {"bretter": 4, "stein": 2}, "time": 25.0, "mine": true,
+		"tech": "bergbau", "worker": true, "tool": true, "inputs": {"nahrung": 1}, "makes": "kohle", "work": 8.0,
+		"info": "Fördert Kohle aus dem Berg. Muss am Berg stehen, braucht Nahrung."},
+	"schmelze": {"name": "Schmelzhütte", "size": 1, "cost": {"bretter": 2, "stein": 5}, "time": 30.0,
+		"tech": "verhuettung", "worker": true, "tool": true, "inputs": {"erz": 1, "kohle": 1}, "makes": "eisen",
+		"work": 9.0, "info": "Schmilzt Erz mit Kohle zu Eisen."},
 	"wachturm": {"name": "Wachturm", "size": 1, "cost": {"bretter": 2, "stein": 3}, "time": 30.0, "land": 6,
 		"info": "Erweitert dein Land."},
 }
 
-const BUILD_MENU := ["holzfaeller", "foerster", "saegewerk", "steinbruch", "fischer", "bauernhof", "muehle",
-	"baeckerei", "werkzeugmacher", "wohnhaus", "lager", "wachturm"]
+const BUILD_MENU := ["holzfaeller", "foerster", "saegewerk", "steinbruch", "fischer", "werkzeugmacher",
+	"wohnhaus", "gelehrtenhaus", "wachturm", "bauernhof", "muehle", "baeckerei", "lager", "erzmine", "kohlemine",
+	"schmelze"]
+
+const EPOCHS := ["Holzzeit", "Steinzeit", "Eisenzeit", "Dampfzeit"]
+
+## Ausbaustufen für Betriebe: Kosten, nötige Forschung, Arbeitstempo.
+const UPGRADES := [
+	{},
+	{"cost": {"bretter": 2, "stein": 3}, "tech": "steinmetz", "name": "Steinhaus", "to": "zum Steinhaus"},
+	{"cost": {"stein": 3, "eisen": 2}, "tech": "manufaktur", "name": "Manufaktur", "to": "zur Manufaktur"},
+]
+const LEVEL_SPEED := [1.0, 1.4, 1.9]
+
+## Techniken. epoch: ab welcher Epoche erforschbar. req: vorher nötig.
+## Wirkungen: unlock (nur Text, Gebäude tragen "tech"), boost {types, f}, carrier, build, fields, tower, epoch_up.
+const TECHS := {
+	"ackerbau": {"name": "Ackerbau", "epoch": 0, "cost": 4, "req": [],
+		"desc": "Schaltet Bauernhof, Mühle und Bäckerei frei."},
+	"wegebau": {"name": "Wegebau", "epoch": 0, "cost": 3, "req": [], "carrier": 1.25,
+		"desc": "Träger laufen 25 % schneller."},
+	"forstwirtschaft": {"name": "Forstwirtschaft", "epoch": 0, "cost": 4, "req": [],
+		"boost": {"types": ["holzfaeller", "foerster"], "f": 1.3}, "desc": "Holzfäller und Förster arbeiten 30 % schneller."},
+	"vorratshaltung": {"name": "Vorratshaltung", "epoch": 0, "cost": 4, "req": [],
+		"desc": "Schaltet das Lagerhaus frei."},
+	"steinzeit": {"name": "Steinzeit", "epoch": 0, "cost": 8, "req": ["ackerbau"], "epoch_up": 1,
+		"desc": "Beginn der Steinzeit: neue Forschungen werden möglich."},
+	"steinmetz": {"name": "Steinmetzkunst", "epoch": 1, "cost": 6, "req": [],
+		"desc": "Betriebe können zum Steinhaus (Stufe 2) ausgebaut werden: 40 % schneller."},
+	"baukunst": {"name": "Baukunst", "epoch": 1, "cost": 6, "req": [], "build": 1.5,
+		"desc": "Bauarbeiter bauen 50 % schneller."},
+	"befestigung": {"name": "Befestigung", "epoch": 1, "cost": 6, "req": [], "tower": 2,
+		"desc": "Wachtürme sichern 2 Felder mehr Land."},
+	"netzfischerei": {"name": "Netzfischerei", "epoch": 1, "cost": 5, "req": [],
+		"boost": {"types": ["fischer"], "f": 1.5}, "desc": "Fischer fangen 50 % schneller."},
+	"eisenzeit": {"name": "Eisenzeit", "epoch": 1, "cost": 12, "req": ["steinmetz", "baukunst"], "epoch_up": 2,
+		"desc": "Beginn der Eisenzeit: Bergbau wird erforschbar."},
+	"bergbau": {"name": "Bergbau", "epoch": 2, "cost": 8, "req": [],
+		"desc": "Schaltet Erzmine und Kohlemine frei (am Berg bauen)."},
+	"verhuettung": {"name": "Verhüttung", "epoch": 2, "cost": 8, "req": ["bergbau"],
+		"desc": "Schaltet die Schmelzhütte frei: Erz + Kohle = Eisen."},
+	"wassermuehle": {"name": "Wasserräder", "epoch": 2, "cost": 8, "req": [],
+		"boost": {"types": ["muehle", "baeckerei"], "f": 1.4}, "desc": "Mühle und Bäckerei arbeiten 40 % schneller."},
+	"bergrecht": {"name": "Bergrecht", "epoch": 2, "cost": 8, "req": ["bergbau"],
+		"boost": {"types": ["erzmine", "kohlemine", "steinbruch"], "f": 1.4},
+		"desc": "Minen und Steinbruch arbeiten 40 % schneller."},
+	"dampfzeit": {"name": "Dampfzeit", "epoch": 2, "cost": 16, "req": ["verhuettung"], "epoch_up": 3,
+		"desc": "Beginn der Dampfzeit: das Zeitalter der Maschinen."},
+	"manufaktur": {"name": "Manufakturen", "epoch": 3, "cost": 12, "req": [],
+		"desc": "Steinhäuser können zur Manufaktur (Stufe 3) ausgebaut werden: 90 % schneller als eine Hütte."},
+	"dampfmaschine": {"name": "Dampfmaschine", "epoch": 3, "cost": 12, "req": [],
+		"boost": {"types": ["saegewerk", "werkzeugmacher", "schmelze"], "f": 2.0},
+		"desc": "Sägewerk, Werkzeugmacher und Schmelzhütte arbeiten doppelt so schnell."},
+	"pflaster": {"name": "Pflasterstraßen", "epoch": 3, "cost": 10, "req": [], "carrier": 1.25,
+		"desc": "Träger laufen nochmals 25 % schneller."},
+	"buchdruck": {"name": "Buchdruck", "epoch": 3, "cost": 10, "req": [],
+		"boost": {"types": ["gelehrtenhaus"], "f": 2.0}, "desc": "Gelehrte forschen doppelt so schnell."},
+	"fruchtwechsel": {"name": "Fruchtwechsel", "epoch": 3, "cost": 10, "req": [], "fields": 2.0,
+		"desc": "Felder wachsen doppelt so schnell."},
+}
 
 
 static func cost_text(type: String) -> String:
