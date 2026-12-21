@@ -60,8 +60,12 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
 - `scripts/main.gd` – Szene, Kamera, Eingabe, Werkzeug-Modi (Bauen/Weg/Abreißen)
 - `scripts/world.gd` – Spielzustand, Kartenerzeugung, Bauregeln, Wegsuche, Gebiet
 - `scripts/data.gd` – Gelände, Waren, Gebäude · `scripts/iso.gd` – Koordinaten
-- `scripts/art.gd` – alle Zeichnungen · `ground_layer.gd`, `object_layer.gd` (nach Tiefe sortiert), `overlay.gd` (Marker, Animationen)
+- `scripts/art.gd` – alle Zeichnungen · `ground_layer.gd`, `object_layer.gd` + `object_band.gd` (Diagonal-Streifen, nur geänderte werden neu gezeichnet – `objects.refresh()` statt `queue_redraw()`), `overlay.gd` (Marker, Animationen)
 - `scripts/production.gd` – Arbeiter-Zustände, Werkstätten, Wachstum von Setzlingen/Feldern
-- `scripts/ai.gd` – Computer-Gegner · `scripts/save_game.gd` – Speichern/Laden · `scripts/goals.gd` – Ziele
+- `scripts/ai.gd` – Computer-Gegner (Türme nur 1 je 4 Wirtschaftsgebäude, erster nach 5 Min.; 20 Min. Schonzeit; Burg nur mit doppelter Übermacht) · `scripts/save_game.gd` – Speichern/Laden · `scripts/goals.gd` – Ziele
 - `scripts/unit_layer.gd` – laufende Figuren (`World.carriers`: kind traeger/bauarbeiter/rueckweg, path, i, f)
 - `scripts/hud.gd` – Oberfläche (Theme, Leisten, Baumenü, Infotafel)
+- Gebiet: Land bleibt beim Besitzer, solange er es abdeckt – nur Eroberung (`_recompute_land(erobertes_id)`) nimmt es weg.
+  Wird im Spielstand mitgespeichert (Feld `land`, optional).
+- Ausbau auch für Wohnhaus (Bürgerhaus/Stadthaus: 6/12/20 Siedler) und Wachturm (Steinturm/Bergfried: 2/3/4 Soldaten),
+  siehe `Data.LEVEL_NAMES`, `Data.upgradable()`.

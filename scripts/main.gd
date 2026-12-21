@@ -48,7 +48,7 @@ func _ready() -> void:
 	var hq: Dictionary = world.buildings[world.hq_id]
 	cam.position = Iso.to_screen(Vector2(hq.pos))
 	world.ground_changed.connect(ground.queue_redraw)
-	world.objects_changed.connect(objects.queue_redraw)
+	world.objects_changed.connect(objects.refresh)
 	world.objects_changed.connect(_refresh_markers)
 	hud.world = world
 	add_child(hud)
@@ -89,7 +89,7 @@ func _on_start(resume: bool) -> void:
 	else:
 		hud.toast("Willkommen in Neuland! Baue einen Holzfäller und verbinde ihn per Weg mit der Burg.")
 	ground.queue_redraw()
-	objects.queue_redraw()
+	objects.redraw_all()
 	started = true
 
 
@@ -134,7 +134,7 @@ func _process(delta: float) -> void:
 		if world.update(delta):
 			changed = true
 	if changed:
-		objects.queue_redraw()
+		objects.refresh()
 	if selected != -1:
 		hud.show_info(world.buildings.get(selected, {}))
 	var v := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")

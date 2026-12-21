@@ -309,12 +309,21 @@ static func _building(ci: CanvasItem, type: String, p: Vector2, progress: float,
 			woodpile(ci, c + Vector2(14, 6))
 		"wohnhaus":
 			shadow(ci, c, 12)
-			house(ci, c, 10, 10, 8, WALL, TILE_ROOF)
+			var grow := 3.0 * (level - 1)
+			house(ci, c, 10 + grow * 0.5, 10 + grow, 8, WALL, TILE_ROOF)
+			if level >= 2:
+				# Anbau mit eigenem Dach
+				house(ci, c + Vector2(9, 3), 5, 7, 5, WALL, TILE_ROOF, false, false)
 			ci.draw_rect(Rect2(c + Vector2(-8, -3), Vector2(4, 1.5)), Color("c84a6a"))
 			ci.draw_circle(c + Vector2(-7, -4), 1.0, Color("f0d040"))
 		"wachturm":
 			shadow(ci, c, 9)
-			tower(ci, c, 6, 24, STONE, TILE_ROOF, team)
+			var tall := 4.0 * (level - 1)
+			tower(ci, c, 6 + (level - 1), 24 + tall, STONE if level < 2 else STONE.lightened(0.15),
+				TILE_ROOF if level < 3 else SLATE, team)
+			if level >= 2:
+				for k in 3:  # Zinnen
+					ci.draw_rect(Rect2(c + Vector2(-6 + k * 4.5, -26 - tall), Vector2(2.5, 2.5)), STONE.darkened(0.2))
 
 
 ## Baustelle: Fundament, wachsende Mauern, Gerüst.
@@ -383,7 +392,7 @@ static func soldier(ci: CanvasItem, p: Vector2, team: Color, phase: float, swing
 	ci.draw_line(p + Vector2(0.8, -3), p + Vector2(0.8 - s, 0), Color("3a3a3a"), 1.0)
 	ci.draw_rect(Rect2(p + Vector2(-1.8, -7), Vector2(3.6, 4.5)), team)
 	ci.draw_circle(p + Vector2(0, -8.5), 1.6, Color("e8c8a0"))
-	fill(ci, PackedVector2Array([p + Vector2(-2, -9), p + Vector2(0, -11.2), p + Vector2(2, -9)]), Color("8a9098"), false)
+	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-2, -9), p + Vector2(0, -11.2), p + Vector2(2, -9)]), Color("8a9098"))
 	var tip := p + Vector2(facing * (5.0 + swing * 3.0), -9.0 + swing)
 	ci.draw_line(p + Vector2(facing * 1.5, -3), tip, Color("6b4528"), 1.0)
 	ci.draw_line(tip, tip + Vector2(facing * 1.5, -1), Color("d0d4d8"), 1.2)

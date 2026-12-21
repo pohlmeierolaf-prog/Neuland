@@ -5,16 +5,22 @@ extends RefCounted
 
 const TEAM := 1
 const THINK := 5.0           # Sekunden zwischen Entscheidungen
-const GRACE := 600.0         # Schonzeit in Sekunden, bevor angegriffen wird
-const ATTACK_EVERY := 45.0
+const GRACE := 1200.0        # Schonzeit: 20 Minuten ohne Angriff
+const ATTACK_EVERY := 90.0
 const PROD_SLOWNESS := 2.2   # Betriebe arbeiten langsamer als beim Spieler (dafür ohne Träger)
 const BUILD_SLOWNESS := 1.5
 const MAX_SITES := 2
 
-const PLAN := ["holzfaeller", "saegewerk", "steinbruch", "wachturm", "fischer", "holzfaeller", "gelehrtenhaus",
-	"wachturm", "wohnhaus", "saegewerk", "waffenschmied", "kaserne", "wachturm", "bauernhof", "muehle",
-	"baeckerei", "fischer", "wachturm", "gelehrtenhaus", "waffenschmied", "wachturm", "erzmine", "kohlemine",
-	"schmelze", "wachturm", "festung", "kaserne", "wachturm", "holzfaeller", "wachturm", "festung"]
+const TOWER_DELAY := 300.0    # erster Wachturm frühestens nach 5 Minuten
+const CIVIL_PER_TOWER := 4     # so viele Wirtschaftsgebäude je Turm
+const MAX_BUILDINGS := 45
+
+## Wirtschaftsplan ohne Türme; Türme kommen über _want_military() dazu.
+const PLAN := ["holzfaeller", "saegewerk", "steinbruch", "fischer", "holzfaeller", "gelehrtenhaus",
+	"wohnhaus", "saegewerk", "fischer", "waffenschmied", "kaserne", "bauernhof", "muehle",
+	"baeckerei", "steinbruch", "gelehrtenhaus", "waffenschmied", "wohnhaus", "erzmine", "kohlemine",
+	"schmelze", "kaserne", "holzfaeller", "fischer", "bauernhof"]
+const PLAN_LOOP := 10          # am Ende die letzten Einträge wiederholen
 const RESEARCH := ["ackerbau", "steinzeit", "befestigung", "baukunst", "steinmetz", "eisenzeit", "bergbau",
 	"verhuettung", "kriegskunst", "dampfzeit"]
 
@@ -36,6 +42,16 @@ func _init(world: World) -> void:
 
 func soldier_strength() -> float:
 	return 1.5 if techs.has("kriegskunst") else 1.0
+
+
+func army() -> int:
+	var n := 0
+	for id in w.buildings:
+		if w.buildings[id].team == TEAM:
+			n += w.buildings[id].soldiers
+	for t in w.troops:
+		n += int(t.team == TEAM)
+	return n
 
 
 func alive() -> bool:
@@ -112,6 +128,8 @@ func _produce(b: Dictionary, delta: float) -> void:
 		"wissen":
 			knowledge += 1.0
 		"soldat":
+			if army() >= 10 + int(w.time / 120.0):
+				return  # Heer wächst nur langsam (nach 30 Minuten höchstens 25 Mann)
 			var hq := w.hq_of(TEAM)
 			if hq != -1:
 				w._troop("heim", w.door(b.pos), w.door(w.buildings[hq].pos), -1, TEAM)
@@ -154,14 +172,30 @@ func _research() -> void:
 
 func _build_next() -> bool:
 	var sites := 0
+	var civil := 0
+	var military := 0
 	for id in w.buildings:
 		var b: Dictionary = w.buildings[id]
-		sites += int(b.team == TEAM and not b.done)
-	if sites >= MAX_SITES:
+		if b.team != TEAM or id == w.hq_of(TEAM):
+			continue
+		sites += int(not b.done)
+		if Data.BUILDINGS[b.type].has("military"):
+			military += 1
+		else:
+			civil += 1
+	if sites >= MAX_SITES or civil + military >= MAX_BUILDINGS:
 		return false
+	var want_mil := w.time >= TOWER_DELAY * (military + 1) * 0.5 + TOWER_DELAY * 0.5 \
+		and civil >= CIVIL_PER_TOWER * (military + 1)
+	if want_mil:
+		var tower := "festung" if techs.has("kriegskunst") and stock.get("eisen", 0) >= 2 and military % 3 == 2 \
+			else "wachturm"
+		var r := _try_build(tower)
+		if r != -1:
+			return r == 1  # bei Materialmangel lieber sparen
 	for attempt in 3:
 		if _plan_i >= PLAN.size():
-			_plan_i = PLAN.size() - 8  # Ende des Plans: Türme und Festungen wiederholen
+			_plan_i = PLAN.size() - PLAN_LOOP
 		var type: String = PLAN[_plan_i]
 		var def: Dictionary = Data.BUILDINGS[type]
 		if def.has("tech") and not techs.has(def.tech):
@@ -169,21 +203,33 @@ func _build_next() -> bool:
 				return false  # warten, bis erforscht
 			_plan_i += 1
 			continue
-		var cost: Dictionary = def.cost
-		for k in cost:
-			if stock.get(k, 0) < cost[k]:
-				return false
-		var spot := _find_spot(type)
-		if spot == World.NONE:
+		var r := _try_build(type)
+		if r == 1:
 			_plan_i += 1
-			continue
-		for k in cost:
-			stock[k] -= cost[k]
-		w.place(type, spot, false, TEAM)
-		_connect_road(spot)
+			return true
+		if r == 0:
+			return false  # zu wenig Material
+		# kein Platz: Land nötig – dann darf ein Turm vorgezogen werden
 		_plan_i += 1
-		return true
+		if w.time >= TOWER_DELAY * 0.5 and military <= civil / 2:
+			return _try_build("wachturm") == 1
 	return false
+
+
+## 1 = gebaut, 0 = zu wenig Material, -1 = kein Platz.
+func _try_build(type: String) -> int:
+	var cost: Dictionary = Data.BUILDINGS[type].cost
+	for k in cost:
+		if stock.get(k, 0) < cost[k]:
+			return 0
+	var spot := _find_spot(type)
+	if spot == World.NONE:
+		return -1
+	for k in cost:
+		stock[k] -= cost[k]
+	w.place(type, spot, false, TEAM)
+	_connect_road(spot)
+	return 1
 
 
 func _connect_road(spot: Vector2i) -> void:
@@ -230,7 +276,10 @@ func _attack() -> void:
 		if b.team != 0 or not b.done or w.capacity(b) == 0:
 			continue
 		var n := w._gather_attackers(id, false, TEAM)
-		if n < w.defenders(b) + 2:
+		var need := w.defenders(b) + 2
+		if b.type == "burg":
+			need = w.defenders(b) * 2 + 3  # an die Burg nur mit großer Übermacht (ab 3 Verteidigern nie)
+		if n < need:
 			continue
 		var d := Vector2(b.pos).distance_to(Vector2(w.buildings[w.hq_of(TEAM)].pos))
 		if d < best_d:

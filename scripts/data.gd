@@ -101,6 +101,28 @@ const UPGRADES := [
 	{"cost": {"stein": 3, "eisen": 2}, "tech": "manufaktur", "name": "Manufaktur", "to": "zur Manufaktur"},
 ]
 const LEVEL_SPEED := [1.0, 1.4, 1.9]
+## Eigene Stufennamen für Gebäude, die nicht schneller, sondern größer werden.
+const LEVEL_NAMES := {
+	"wohnhaus": [["Wohnhaus", ""], ["Bürgerhaus", "zum Bürgerhaus"], ["Stadthaus", "zum Stadthaus"]],
+	"wachturm": [["Wachturm", ""], ["Steinturm", "zum Steinturm"], ["Bergfried", "zum Bergfried"]],
+}
+const HOUSES_BY_LEVEL := [6, 12, 20]  # neue Siedler je Wohnhaus-Stufe
+
+
+static func upgradable(type: String) -> bool:
+	var def: Dictionary = BUILDINGS[type]
+	return def.get("worker", false) or def.has("houses") or type == "wachturm"
+
+
+## Name der Stufe (1–3) bzw. mit to=true der Text „zum …“ für den Ausbau.
+static func level_name(type: String, lvl: int, to := false) -> String:
+	if LEVEL_NAMES.has(type):
+		return LEVEL_NAMES[type][lvl - 1][1 if to else 0]
+	return UPGRADES[lvl - 1].get("to" if to else "name", "")
+
+
+static func houses(b: Dictionary) -> int:
+	return HOUSES_BY_LEVEL[b.get("level", 1) - 1]
 
 ## Techniken. epoch: ab welcher Epoche erforschbar. req: vorher nötig.
 ## Wirkungen: unlock (nur Text, Gebäude tragen "tech"), boost {types, f}, carrier, build, fields, tower, epoch_up.

@@ -667,13 +667,22 @@ func _update_network() -> void:
 				todo.append(o)
 
 
-func _recompute_land() -> void:
+## Gebiet neu berechnen. Bereits besessenes Land bleibt beim Besitzer, solange eines seiner Gebäude
+## es noch abdeckt – neue Türme nehmen nur freies Land. conquered: frisch erobertes Gebäude, dessen
+## Umkreis an den Eroberer fällt.
+func _recompute_land(conquered := -1) -> void:
 	if loading:
 		return
+	var prev := land.duplicate()
 	land.fill(0)
 	var best := PackedFloat32Array()
 	best.resize(W * H)
 	best.fill(1e9)
+	var covers := [PackedByteArray(), PackedByteArray()]
+	for k in 2:
+		covers[k].resize(W * H)
+	var forced := PackedByteArray()
+	forced.resize(W * H)
 	for id in buildings:
 		var b: Dictionary = buildings[id]
 		var r: int = Data.BUILDINGS[b.type].get("land", 0)
@@ -686,16 +695,28 @@ func _recompute_land() -> void:
 				r += int(bonus("tower", 0.0))
 			elif ai and ai.techs.has("befestigung"):
 				r += 2
+		var cov: PackedByteArray = covers[b.team]
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):
 				var o: Vector2i = b.pos + Vector2i(dx, dy)
 				var d2 := dx * dx + dy * dy
 				if not inside(o) or d2 > r * r + r:
 					continue
+				var i := idx(o)
+				cov[i] = 1
+				if id == conquered:
+					forced[i] = 1
 				var score := float(d2) / float(r * r)
-				if score < best[idx(o)]:
-					best[idx(o)] = score
-					land[idx(o)] = b.team + 1
+				if score < best[i]:
+					best[i] = score
+					land[i] = b.team + 1
+	for i in W * H:
+		if forced[i] == 1:
+			land[i] = buildings[conquered].team + 1
+			continue
+		var p: int = prev[i]
+		if p != 0 and covers[p - 1][i] == 1:
+			land[i] = p
 	# zivile Gebäude in fremdem Land brennen ab
 	for id in buildings.keys():
 		var b: Dictionary = buildings[id]
@@ -805,8 +826,10 @@ func work_speed(b: Dictionary) -> float:
 
 func upgrade_error(b: Dictionary) -> String:
 	var def: Dictionary = Data.BUILDINGS[b.type]
-	if not b.done or not def.get("worker", false):
+	if not b.done or not Data.upgradable(b.type) or b.team != 0:
 		return "Dieses Gebäude kann nicht ausgebaut werden."
+	if b.type == "wachturm" and b.soldiers <= 0:
+		return "Erst besetzen, dann ausbauen."
 	if b.level >= 3:
 		return "Höchste Stufe erreicht."
 	var up: Dictionary = Data.UPGRADES[b.level]
@@ -828,10 +851,11 @@ func upgrade(id: int) -> String:
 	var up: Dictionary = Data.UPGRADES[b.level]
 	for w in up.cost:
 		stock[w] -= up.cost[w]
+	var to := Data.level_name(b.type, b.level + 1, true)
 	b.level += 1
 	stock_changed.emit()
 	objects_changed.emit()
-	return "%s %s ausgebaut." % [Data.BUILDINGS[b.type].name, up.to]
+	return "%s %s ausgebaut." % [Data.BUILDINGS[b.type].name, to]
 
 
 # --- Militär ---------------------------------------------------------------
@@ -896,7 +920,10 @@ func strength(team: int) -> float:
 
 
 func capacity(b: Dictionary) -> int:
-	return Data.BUILDINGS[b.type].get("military", 0)
+	var n: int = Data.BUILDINGS[b.type].get("military", 0)
+	if b.type == "wachturm":
+		n += b.get("level", 1) - 1  # Steinturm 3, Bergfried 4 Soldaten
+	return n
 
 
 func _troop(kind: String, from: Vector2i, to: Vector2i, target: int, team: int) -> void:
@@ -1047,7 +1074,7 @@ func _capture(b: Dictionary, t: Dictionary) -> void:
 	if b.id == hq_id or b.id == enemy_hq:
 		over = true
 		game_ended.emit(t.team == 0)
-	_recompute_land()
+	_recompute_land(b.id)
 	_changed()
 	stock_changed.emit()
 

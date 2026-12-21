@@ -26,7 +26,7 @@ static func tick(w: World, b: Dictionary, delta: float) -> bool:
 
 
 static func _house(w: World, b: Dictionary, def: Dictionary, delta: float) -> bool:
-	if b.made >= def.houses or not w.has_road_link(b):
+	if b.made >= Data.houses(b) or not w.has_road_link(b):
 		return false
 	if b.input.get("nahrung", 0) <= 0:
 		b.note = "Wartet auf Nahrung (Brot oder Fisch)."

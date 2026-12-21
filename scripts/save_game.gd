@@ -76,7 +76,8 @@ static func to_dict(w: World, goal: int) -> Dictionary:
 		"stock": stock, "settlers": settlers, "soldiers": soldiers, "knowledge": w.knowledge, "epoch": w.epoch,
 		"techs": w.techs.keys(), "hq": w.hq_id, "enemy_hq": w.enemy_hq, "buildings": list,
 		"tree": Marshalls.raw_to_base64(w.tree), "rock": Marshalls.raw_to_base64(w.rock),
-		"field": Marshalls.raw_to_base64(w.field), "road": Marshalls.raw_to_base64(w.road), "grow": grow}
+		"field": Marshalls.raw_to_base64(w.field), "road": Marshalls.raw_to_base64(w.road), "grow": grow,
+		"land": Marshalls.raw_to_base64(w.land)}
 	if w.ai:
 		d.ai = {"stock": w.ai.stock, "techs": w.ai.techs.keys(), "epoch": w.ai.epoch, "knowledge": w.ai.knowledge,
 			"plan": w.ai._plan_i}
@@ -203,7 +204,7 @@ static func from_dict(w: World, d: Dictionary) -> String:
 		ai_vals.techs = _techs(ai_d.get("techs"))
 		ai_vals.epoch = _num(ai_d, "epoch", 0, Data.EPOCHS.size() - 1)
 		ai_vals.knowledge = _num(ai_d, "knowledge", 0, 1e6)
-		ai_vals.plan = _num(ai_d, "plan", 0, Ai.PLAN.size())
+		ai_vals.plan = _num(ai_d, "plan", 0, 1000)
 		for k in ai_vals:
 			if ai_vals[k] == null:
 				return "Spielstand ist beschädigt (Gegner)."
@@ -271,7 +272,13 @@ static func from_dict(w: World, d: Dictionary) -> String:
 		w.ai.techs = ai_vals.techs
 		w.ai.epoch = int(ai_vals.epoch)
 		w.ai.knowledge = float(ai_vals.knowledge)
-		w.ai._plan_i = int(ai_vals.plan)
+		w.ai._plan_i = mini(int(ai_vals.plan), Ai.PLAN.size())
+	# Gebietsgrenzen wie beim Speichern (ältere Spielstände ohne Feld: neu berechnen)
+	if d.has("land"):
+		var land_v = _bytes(d.get("land"), 2)
+		if land_v == null:
+			return "Spielstand ist beschädigt (Gebiet)."
+		w.land = land_v
 	w._recompute_land()
 	w._changed()
 	w.stock_changed.emit()

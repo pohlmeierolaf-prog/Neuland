@@ -94,12 +94,17 @@ func _ready() -> void:
 	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_toast)
-	world.stock_changed.connect(refresh_stock)
+	world.stock_changed.connect(func() -> void: _stock_dirty = true)
 	world.message.connect(toast)
 	refresh_stock()
 
 
 func _process(delta: float) -> void:
+	_stock_wait -= delta
+	if _stock_dirty and _stock_wait <= 0.0:
+		_stock_dirty = false
+		_stock_wait = 0.2
+		refresh_stock()
 	if _toast_time > 0.0:
 		_toast_time -= delta
 		_toast.modulate.a = clampf(_toast_time, 0.0, 1.0)
@@ -453,16 +458,32 @@ func _on_research_changed() -> void:
 		refresh_research()
 
 
+# Leiste höchstens 5× pro Sekunde auffrischen, auch wenn viele Träger gleichzeitig losgehen.
+var _stock_dirty := false
+var _stock_wait := 0.0
+
+
+static func _set_text(l: Label, t: String) -> void:
+	if l.text != t:
+		l.text = t
+
+
 func refresh_stock() -> void:
 	for w in _stock_labels:
-		_stock_labels[w].text = str(world.stock.get(w, 0))
+		_set_text(_stock_labels[w], str(world.stock.get(w, 0)))
 	if _settler_label:
-		_settler_label.text = "%d / %d" % [world.settlers, world.population()]
-	_knowledge_label.text = str(world.knowledge)
-	_soldier_label.text = "%d / %d" % [world.soldiers, world.army()]
-	_era_label.text = "· " + Data.EPOCHS[world.epoch]
+		_set_text(_settler_label, "%d / %d" % [world.settlers, world.population()])
+	_set_text(_knowledge_label, str(world.knowledge))
+	_set_text(_soldier_label, "%d / %d" % [world.soldiers, world.army()])
+	_set_text(_era_label, "· " + Data.EPOCHS[world.epoch])
 	for n in _iron_nodes:
 		n.visible = world.epoch >= 2
+	_refresh_build_buttons()
+
+
+func _refresh_build_buttons() -> void:
+	if not _build_panel.visible:
+		return
 	for b in get_tree().get_nodes_in_group("build_buttons"):
 		b.disabled = not world.building_unlocked(b.type)
 		b.queue_redraw()
@@ -470,6 +491,7 @@ func refresh_stock() -> void:
 
 func show_build_menu(on: bool) -> void:
 	_build_panel.visible = on
+	_refresh_build_buttons()
 
 
 func is_build_menu_open() -> bool:
@@ -523,16 +545,17 @@ func show_info(b: Dictionary) -> void:
 			status += "\nWartet auf Material."
 	var title: String = def.name
 	if b.get("level", 1) > 1:
-		title += " – %s" % Data.UPGRADES[b.level - 1].name
+		title = "%s (%s)" % [Data.level_name(b.type, b.level), def.name] if Data.LEVEL_NAMES.has(b.type) \
+			else title + " – %s" % Data.level_name(b.type, b.level)
 	_info_label.text = "%s\n%s\n%s" % [title, def.info, status]
-	_upgrade_btn.visible = b.done and def.get("worker", false) and b.level < 3 \
+	_upgrade_btn.visible = b.done and b.team == 0 and Data.upgradable(b.type) and b.level < 3 \
 		and world.has_tech(Data.UPGRADES[b.level].tech)
 	if _upgrade_btn.visible:
 		var up: Dictionary = Data.UPGRADES[b.level]
 		var parts: Array[String] = []
 		for w in up.cost:
 			parts.append("%d %s" % [up.cost[w], Data.WARE_NAMES[w]])
-		_upgrade_btn.text = "Ausbau %s (%s)" % [up.to, ", ".join(parts)]
+		_upgrade_btn.text = "Ausbau %s (%s)" % [Data.level_name(b.type, b.level + 1, true), ", ".join(parts)]
 		_upgrade_btn.disabled = world.upgrade_error(b) != ""
 	_info_panel.visible = true
 	_info_panel.reset_size()
@@ -548,7 +571,7 @@ func _done_status(b: Dictionary, def: Dictionary) -> String:
 		return "Lager deiner Waren."
 	var lines: Array[String] = []
 	if def.has("houses"):
-		lines.append("Neue Siedler: %d von %d" % [b.made, def.houses])
+		lines.append("Neue Siedler: %d von %d" % [b.made, Data.houses(b)])
 	elif def.get("worker", false):
 		if not b.worker:
 			lines.append("Arbeiter ist unterwegs." if b.worker_sent else "Wartet auf einen Arbeiter.")
