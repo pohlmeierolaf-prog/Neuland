@@ -254,7 +254,98 @@ func placement_error(type: String, c: Vector2i, team := 0) -> String:
 		return "Eine Mine muss direkt am Berg stehen."
 	if Data.BUILDINGS[type].get("water", false) and not _near(c, Data.WASSER, 2):
 		return "Der Fischer muss nah am Wasser stehen."
+	if team == 0 and _blocks_passage(type, c, team):
+		return "Das würde den letzten Durchgang versperren."
 	return ""
+
+
+# --- Durchgangsregel ---------------------------------------------------------
+
+var _stamp := PackedInt32Array()
+var _stamp_n := 0
+
+
+## Kachel, über die später ein Weg führen könnte (Bäume, Felsen, Felder zählen als frei: sie verschwinden).
+func _open(c: Vector2i, team: int) -> bool:
+	if not inside(c):
+		return false
+	var i := idx(c)
+	return land[i] == team + 1 and (terrain[i] == Data.WIESE or terrain[i] == Data.SAND) and bmap[i] == -1
+
+
+## true, wenn das Gebäude an c freies Land in zwei getrennte Teile zerschneiden würde.
+func _blocks_passage(type: String, c: Vector2i, team: int) -> bool:
+	var fp := footprint(type, c)
+	var lo: Vector2i = fp[0]
+	var hi: Vector2i = fp[0]
+	for f in fp:
+		lo = Vector2i(mini(lo.x, f.x), mini(lo.y, f.y))
+		hi = Vector2i(maxi(hi.x, f.x), maxi(hi.y, f.y))
+	# Ring um das Gebäude im Uhrzeigersinn
+	var ring: Array[Vector2i] = []
+	for x in range(lo.x - 1, hi.x + 2):
+		ring.append(Vector2i(x, lo.y - 1))
+	for y in range(lo.y, hi.y + 2):
+		ring.append(Vector2i(hi.x + 1, y))
+	for x in range(hi.x, lo.x - 2, -1):
+		ring.append(Vector2i(x, hi.y + 1))
+	for y in range(hi.y, lo.y - 1, -1):
+		ring.append(Vector2i(lo.x - 1, y))
+	# freie Abschnitte auf dem Ring zählen; je einen Vertreter merken
+	var reps: Array[Vector2i] = []
+	var n := ring.size()
+	for k in n:
+		if _open(ring[k], team) and not _open(ring[(k - 1 + n) % n], team):
+			reps.append(ring[k])
+	if reps.size() <= 1:
+		return false  # nur ein zusammenhängender freier Rand: kann nichts abschneiden
+	# Getrennte Gebiete suchen; winzige Nischen (unter POCKET Kacheln) dürfen zugebaut werden.
+	if _stamp.size() != W * H:
+		_stamp.resize(W * H)
+		_stamp.fill(0)
+	var mark := _new_mark(fp)
+	var big: Array[Vector2i] = []
+	for r in reps:
+		if _stamp[idx(r)] == mark:
+			continue  # gehört zu einem schon gefundenen Gebiet
+		if _flood(r, mark, W * H if big.is_empty() else POCKET, team) >= POCKET:
+			big.append(r)
+	if big.size() <= 1:
+		return false
+	# Das erste große Gebiet wurde ganz durchsucht; liegt ein weiteres großes außerhalb, ist es abgeschnitten.
+	# (Sonderfall: erst eine Nische, dann ein großes Gebiet – dann das große Gebiet vollständig prüfen.)
+	var mark2 := _new_mark(fp)
+	_flood(big[0], mark2, W * H, team)
+	for k in range(1, big.size()):
+		if _stamp[idx(big[k])] != mark2:
+			return true
+	return false
+
+
+const POCKET := 8
+
+
+func _new_mark(fp: Array[Vector2i]) -> int:
+	_stamp_n += 1
+	for f in fp:
+		_stamp[idx(f)] = _stamp_n  # die neuen Kacheln gelten als besetzt
+	return _stamp_n
+
+
+## Füllt freie Kacheln ab start mit mark (höchstens limit Stück) und gibt die Anzahl zurück.
+func _flood(start: Vector2i, mark: int, limit: int, team: int) -> int:
+	var queue: Array[Vector2i] = [start]
+	_stamp[idx(start)] = mark
+	var head := 0
+	while head < queue.size() and queue.size() < limit:
+		var q: Vector2i = queue[head]
+		head += 1
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var o: Vector2i = q + d
+			if _open(o, team) and _stamp[idx(o)] != mark:
+				_stamp[idx(o)] = mark
+				queue.append(o)
+	return queue.size()
 
 
 func missing_cost(type: String) -> String:

@@ -78,3 +78,5 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
   (nur Team 0): waldvolk (`work_speed`, Setzlinge), palisaden (`Data.cost()` statt `def.cost` verwenden!, Bauzeit),
   met (Methalle → Ware "met": Wohnhaus `bonus_input` ×2 Tempo, `strength()` ×1,15, Angriff verbraucht 1 Met).
   Germanische Grafik: `Art.horse_gable` (automatisch bei Strohdach), `Art.palisade`, Langhaus-Wohnhaus, Fürstenhof als Burg.
+- Durchgangsregel (nur Spieler): `placement_error` → `_blocks_passage` verbietet Bauplätze, die freies Land in zwei
+  große Teile zerschneiden (Ring-Abschnitte + Flutfüllung, Bäume/Felsen/Felder gelten als frei, Nischen < 8 Kacheln erlaubt).
