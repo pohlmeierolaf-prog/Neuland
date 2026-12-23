@@ -74,3 +74,7 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
 - Grafik: Zunftschild je Gewerk (`Art.SIGNS`, Rahmen Holz/Silber/Gold = Stufe), `house()` zeigt Stufe 2/3 deutlich
   (Sockel, Schornstein, 2. Stock, Gaube). Symbole in transformierten Zeichnungen über `Art.icon_at` / `Art.xf`.
 - Test-Abkürzungen: `#demo`, `#galerie` / `#galerie2` (alle Gebäude in Stufe 1–3).
+- Völker: `Data.PEOPLES`, Spieler = `Data.PLAYER_PEOPLE` ("germanen"). Fähigkeiten über `Data.has_skill(id, team)`
+  (nur Team 0): waldvolk (`work_speed`, Setzlinge), palisaden (`Data.cost()` statt `def.cost` verwenden!, Bauzeit),
+  met (Methalle → Ware "met": Wohnhaus `bonus_input` ×2 Tempo, `strength()` ×1,15, Angriff verbraucht 1 Met).
+  Germanische Grafik: `Art.horse_gable` (automatisch bei Strohdach), `Art.palisade`, Langhaus-Wohnhaus, Fürstenhof als Burg.

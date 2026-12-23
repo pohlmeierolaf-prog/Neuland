@@ -20,7 +20,7 @@ static var xf := Transform2D.IDENTITY
 const SIGNS := {"holzfaeller": "axt", "foerster": "setzling", "steinbruch": "spitzhacke", "fischer": "fisch",
 	"bauernhof": "getreide", "saegewerk": "bretter", "muehle": "mehl", "baeckerei": "brot",
 	"werkzeugmacher": "werkzeug", "gelehrtenhaus": "wissen", "erzmine": "erz", "kohlemine": "kohle",
-	"schmelze": "eisen", "kaserne": "soldat", "waffenschmied": "waffe"}
+	"schmelze": "eisen", "kaserne": "soldat", "waffenschmied": "waffe", "methalle": "met"}
 
 
 ## Vieleck nur zeichnen, wenn es gültig ist (fängt entartete Formen ab).
@@ -163,6 +163,9 @@ static func house(ci: CanvasItem, p: Vector2, hw: float, wh: float, rh: float, w
 	fill(ci, PackedVector2Array([B + up, R + up, r2]), wall.darkened(0.15))
 	fill(ci, PackedVector2Array([L + up + ov + Vector2(-1.5, 0), B + up + ov, r2, r1 + Vector2(-1.5, 0)]), roof)
 	ci.draw_line(r1, r2, roof.lightened(0.3), 1.0)
+	if roof == THATCH:
+		for r in [r1, r2]:
+			horse_gable(ci, r)
 	if level >= 3:
 		# Dachgaube mit Fenster
 		var m := (L + up + B + up + r1 + r2) * 0.25 + Vector2(0, 1)
@@ -173,6 +176,35 @@ static func house(ci: CanvasItem, p: Vector2, hw: float, wh: float, rh: float, w
 		var ch := r1.lerp(r2, 0.75) + Vector2(0, 1)
 		ci.draw_rect(Rect2(ch + Vector2(-1.5, -6), Vector2(3, 6)), Color("8a4a3a"))
 		ci.draw_rect(Rect2(ch + Vector2(-1.5, -6), Vector2(3, 6)), OUTLINE, false, 1.0)
+
+
+## Germanische Giebelzier: zwei gekreuzte Bretter, die in Pferdeköpfen enden.
+static func horse_gable(ci: CanvasItem, r: Vector2) -> void:
+	var col := Color("6b4528")
+	for side in [-1.0, 1.0]:
+		var a: Vector2 = r + Vector2(-side * 2.0, 1.0)
+		var tip: Vector2 = r + Vector2(side * 2.5, -4.0)
+		ci.draw_line(a, tip, col, 1.2)
+		ci.draw_line(tip, tip + Vector2(side * 1.8, 0.6), col, 1.4)  # Kopf mit Maul
+		ci.draw_circle(tip + Vector2(side * 0.3, -0.4), 0.9, col)
+
+
+## Palisade aus angespitzten Pfählen entlang der Punkte (für Tiefe: hintere und vordere Hälfte getrennt).
+static func palisade(ci: CanvasItem, pts: Array, gate := -1.0) -> void:
+	for k in pts.size() - 1:
+		var a: Vector2 = pts[k]
+		var b: Vector2 = pts[k + 1]
+		var n := int(a.distance_to(b) / 2.6)
+		for j in n + 1:
+			var t := float(j) / maxf(1.0, n)
+			if gate >= 0.0 and k == 0 and absf(t - gate) < 0.12:
+				continue  # Tor
+			var q := a.lerp(b, t)
+			var h := 7.0 + float((j * 7 + k * 3) % 3)
+			ci.draw_line(q + Vector2(0, 0.5), q + Vector2(0, -h), OUTLINE, 2.6)
+			ci.draw_line(q, q + Vector2(0, -h + 0.5), Color("9a6a3a") if j % 2 == 0 else Color("8a5a30"), 1.8)
+			ci.draw_colored_polygon(PackedVector2Array([q + Vector2(-0.9, -h + 0.5), q + Vector2(0.9, -h + 0.5),
+				q + Vector2(0, -h - 1.8)]), Color("c89a60"))
 
 
 ## Runder Turm mit Spitzdach.
@@ -252,11 +284,20 @@ static func _building(ci: CanvasItem, type: String, p: Vector2, progress: float,
 		return
 	match type:
 		"burg":
-			shadow(ci, c, 26)
-			house(ci, c + Vector2(0, -2), 20, 18, 12, STONE, SLATE, false)
-			tower(ci, c + Vector2(-19, 2), 6, 22, STONE, SLATE)
-			tower(ci, c + Vector2(19, 2), 6, 22, STONE, SLATE)
-			tower(ci, c + Vector2(0, -12), 7, 30, STONE, SLATE, team)
+			# Fürstenhof: Palisade, hölzerner Wachturm, große Halle mit Pferdekopf-Giebeln
+			shadow(ci, c, 28)
+			var Lp := c + Vector2(-27, 2)
+			var Tp := c + Vector2(0, -12)
+			var Rp := c + Vector2(27, 2)
+			var Bp := c + Vector2(0, 15)
+			palisade(ci, [Lp, Tp, Rp])
+			tower(ci, c + Vector2(0, -9), 5, 26, Color("9a6a3a"), THATCH, team)
+			house(ci, c + Vector2(-1, 2), 17, 9, 14, Color("b08050"), THATCH)
+			palisade(ci, [Bp, Lp])
+			palisade(ci, [Bp, Rp], 0.0)
+			# Torpfosten
+			ci.draw_line(Bp + Vector2(1, 0), Bp + Vector2(1, -11), WOOD.darkened(0.3), 2.0)
+			ci.draw_line(Bp + Vector2(4.5, 1.5), Bp + Vector2(4.5, -9.5), WOOD.darkened(0.3), 2.0)
 		"holzfaeller":
 			shadow(ci, c, 12)
 			house(ci, c, 10, 9, 7, Color("b08050"), THATCH)  # Blockhütte aus Stämmen
@@ -342,6 +383,18 @@ static func _building(ci: CanvasItem, type: String, p: Vector2, progress: float,
 			ellipse(ci, ov + Vector2(-1, -1.2), 3, 2, Color("c8784a"))
 			ellipse(ci, ov + Vector2(-2.5, 1.5), 1.6, 1.2, Color("ff9030"))
 			ci.draw_circle(c + Vector2(-9, 6), 2.2, Color("c08040"))
+		"methalle":
+			shadow(ci, c, 13)
+			house(ci, c, 11, 7, 10, Color("b08050"), THATCH)
+			# Fässer und Trinkhorn
+			for q in [c + Vector2(-13, 5), c + Vector2(-9.5, 7)]:
+				ellipse(ci, q, 2.4, 3, OUTLINE)
+				ellipse(ci, q, 2, 2.6, Color("8a5a2e"))
+				ci.draw_line(q + Vector2(-2, -0.8), q + Vector2(2, -0.8), Color("4a4e52"), 0.8)
+				ci.draw_line(q + Vector2(-2, 0.9), q + Vector2(2, 0.9), Color("4a4e52"), 0.8)
+			ci.draw_rect(Rect2(c + Vector2(9, 3), Vector2(6, 1.5)), WOOD)
+			ci.draw_line(c + Vector2(10, 3), c + Vector2(10, 7), WOOD, 1.0)
+			ci.draw_line(c + Vector2(14, 3), c + Vector2(14, 7), WOOD, 1.0)
 		"werkzeugmacher":
 			shadow(ci, c, 12)
 			house(ci, c, 10, 9, 7, STONE.lightened(0.3), SLATE)
@@ -426,7 +479,7 @@ static func _building(ci: CanvasItem, type: String, p: Vector2, progress: float,
 			woodpile(ci, c + Vector2(14, 6))
 		"wohnhaus":
 			shadow(ci, c, 12)
-			house(ci, c, 10 + (level - 1), 10, 8, WALL, THATCH)
+			house(ci, c, 11 + (level - 1), 6, 11, WALL, THATCH)  # Langhaus: niedrige Wände, tiefes Dach
 			if level >= 2:
 				# Anbau mit eigenem Dach
 				house(ci, c + Vector2(9, 3), 5, 7, 5, WALL, TILE_ROOF, false, false)
@@ -435,8 +488,11 @@ static func _building(ci: CanvasItem, type: String, p: Vector2, progress: float,
 		"wachturm":
 			shadow(ci, c, 9)
 			var tall := 4.0 * (level - 1)
-			tower(ci, c, 6 + (level - 1), 24 + tall, STONE if level < 2 else STONE.lightened(0.15),
-				TILE_ROOF if level < 3 else SLATE, team)
+			tower(ci, c, 6 + (level - 1), 24 + tall, Color("9a6a3a") if level < 2 else STONE.lightened(0.15),
+				[THATCH, TILE_ROOF, SLATE][level - 1], team)
+			if level < 2:
+				for k in 3:  # Holzbohlen
+					ci.draw_line(c + Vector2(-6, -6 - k * 6), c + Vector2(6, -6 - k * 6), Color("6b4528"), 1.0)
 			if level >= 2:
 				for k in 3:  # Zinnen
 					ci.draw_rect(Rect2(c + Vector2(-6 + k * 4.5, -26 - tall), Vector2(2.5, 2.5)), STONE.darkened(0.2))
@@ -501,30 +557,53 @@ static func out_pile(ci: CanvasItem, p: Vector2, ware: String, count: int) -> vo
 
 
 ## Soldat mit Helm, Speer und Schild in Teamfarbe. swing > 0 lässt den Speer stoßen.
+## Germanischer Krieger: Fellumhang, Helm, Speer und bemalter Rundschild in Teamfarbe.
+## swing > 0 lässt den Speer stoßen.
 static func soldier(ci: CanvasItem, p: Vector2, team: Color, phase: float, swing := 0.0, facing := 1.0) -> void:
-	ellipse(ci, p + Vector2(0.5, 0.5), 2.8, 1.2, Color(0, 0, 0, 0.25))
+	ellipse(ci, p + Vector2(0.5, 0.5), 3.0, 1.2, Color(0, 0, 0, 0.25))
 	var s := sin(phase)
-	ci.draw_line(p + Vector2(-0.8, -3), p + Vector2(-0.8 + s, 0), Color("3a3a3a"), 1.0)
-	ci.draw_line(p + Vector2(0.8, -3), p + Vector2(0.8 - s, 0), Color("3a3a3a"), 1.0)
-	ci.draw_rect(Rect2(p + Vector2(-1.8, -7), Vector2(3.6, 4.5)), team)
+	ci.draw_line(p + Vector2(-0.8, -3), p + Vector2(-0.8 + s, 0), Color("5a4a3a"), 1.0)
+	ci.draw_line(p + Vector2(0.8, -3), p + Vector2(0.8 - s, 0), Color("5a4a3a"), 1.0)
+	# Fellumhang hinter dem Körper
+	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-2.4, -7.6), p + Vector2(2.4, -7.6),
+		p + Vector2(facing * -1.0 + 2.2, -2.2), p + Vector2(facing * -1.0 - 2.6, -2.0)]), Color("7a5a3a"))
+	ci.draw_rect(Rect2(p + Vector2(-1.7, -7), Vector2(3.4, 4.5)), team)
+	ci.draw_line(p + Vector2(-1.7, -4.2), p + Vector2(1.7, -4.2), Color("5a3a20"), 0.8)  # Gürtel
 	ci.draw_circle(p + Vector2(0, -8.5), 1.6, Color("e8c8a0"))
-	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-2, -9), p + Vector2(0, -11.2), p + Vector2(2, -9)]), Color("8a9098"))
+	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-1.2, -8), p + Vector2(1.2, -8), p + Vector2(0, -6.4)]),
+		Color("c8a060"))  # Bart
+	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-2, -9), p + Vector2(0, -11.2), p + Vector2(2, -9)]),
+		Color("8a9098"))
 	var tip := p + Vector2(facing * (5.0 + swing * 3.0), -9.0 + swing)
 	ci.draw_line(p + Vector2(facing * 1.5, -3), tip, Color("6b4528"), 1.0)
 	ci.draw_line(tip, tip + Vector2(facing * 1.5, -1), Color("d0d4d8"), 1.2)
-	ellipse(ci, p + Vector2(-facing * 2.2, -5), 1.4, 2.4, team.darkened(0.3))
+	# Rundschild mit Rand, Kreuzbemalung und Buckel
+	var sh := p + Vector2(-facing * 2.4, -5)
+	ci.draw_circle(sh, 2.8, OUTLINE)
+	ci.draw_circle(sh, 2.4, team.lightened(0.15))
+	ci.draw_line(sh + Vector2(-2.2, 0), sh + Vector2(2.2, 0), Color("e8d8b0"), 0.7)
+	ci.draw_line(sh + Vector2(0, -2.2), sh + Vector2(0, 2.2), Color("e8d8b0"), 0.7)
+	ci.draw_circle(sh, 0.9, Color("a8aeb4"))
 
 
-## Siedler-Figur. phase treibt die Laufbewegung, ware wird über dem Kopf getragen.
+## Siedler-Figur im Kittel mit Gürtel, Haar und Bart. phase treibt die Laufbewegung,
+## ware wird über dem Kopf getragen.
 static func person(ci: CanvasItem, p: Vector2, shirt: Color, phase: float, ware := "", builder := false) -> void:
 	ellipse(ci, p + Vector2(0.5, 0.5), 2.5, 1.1, Color(0, 0, 0, 0.25))
 	var s := sin(phase)
-	ci.draw_line(p + Vector2(-0.8, -3), p + Vector2(-0.8 + s, 0), Color("4a3a2a"), 1.0)
-	ci.draw_line(p + Vector2(0.8, -3), p + Vector2(0.8 - s, 0), Color("4a3a2a"), 1.0)
+	ci.draw_line(p + Vector2(-0.8, -2.5), p + Vector2(-0.8 + s, 0), Color("4a3a2a"), 1.0)
+	ci.draw_line(p + Vector2(0.8, -2.5), p + Vector2(0.8 - s, 0), Color("4a3a2a"), 1.0)
 	var bob := absf(s) * 0.5
-	ci.draw_rect(Rect2(p + Vector2(-1.6, -6.5 - bob), Vector2(3.2, 4)), shirt)
+	# Kittel (unten etwas weiter) mit Gürtel
+	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-1.6, -6.5 - bob), p + Vector2(1.6, -6.5 - bob),
+		p + Vector2(2.1, -2.2 - bob), p + Vector2(-2.1, -2.2 - bob)]), shirt)
+	ci.draw_line(p + Vector2(-1.8, -4.2 - bob), p + Vector2(1.8, -4.2 - bob), Color("5a3a20"), 0.8)
 	ci.draw_circle(p + Vector2(0, -8 - bob), 1.5, Color("e8c8a0"))
-	ci.draw_rect(Rect2(p + Vector2(-1.7, -9.8 - bob), Vector2(3.4, 1.2)), Color("8a5a2e") if not builder else Color("d8b030"))
+	var hair := Color("d8b060") if not builder else Color("9a6a3a")
+	ci.draw_rect(Rect2(p + Vector2(-1.6, -9.7 - bob), Vector2(3.2, 1.3)), hair)
+	ci.draw_line(p + Vector2(-1.5, -9 - bob), p + Vector2(-1.9, -6.8 - bob), hair, 0.9)  # Zopf
+	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-1.1, -7.6 - bob), p + Vector2(1.1, -7.6 - bob),
+		p + Vector2(0, -6.2 - bob)]), hair.darkened(0.15))  # Bart
 	if builder:
 		ci.draw_line(p + Vector2(1.5, -5 - bob), p + Vector2(3.5, -7 - bob), Color("5a3a20"), 1.0)
 	if ware != "":
@@ -535,6 +614,12 @@ static func person(ci: CanvasItem, p: Vector2, shirt: Color, phase: float, ware 
 
 static func ware_icon(ci: CanvasItem, ware: String, p: Vector2) -> void:
 	match ware:
+		"met":
+			fill(ci, PackedVector2Array([p + Vector2(-6, -4), p + Vector2(-2, -6), p + Vector2(3, -2), p + Vector2(6, 4),
+				p + Vector2(4, 5), p + Vector2(0, 0), p + Vector2(-5, -1)]), Color("e8d8b0"))
+			ci.draw_line(p + Vector2(-6, -4), p + Vector2(-5, -1), Color("d8b030"), 1.5)
+			ci.draw_line(p + Vector2(-2, -6), p + Vector2(-6, -4), Color("e0a030"), 1.5)
+			ci.draw_line(p + Vector2(4.5, 4.5), p + Vector2(6, 4), Color("d8b030"), 1.2)
 		"axt":
 			ci.draw_line(p + Vector2(-5, 6), p + Vector2(4, -5), Color("8a5a2e"), 2.0)
 			fill(ci, PackedVector2Array([p + Vector2(1, -6), p + Vector2(7, -7), p + Vector2(6, 0), p + Vector2(3, -2)]),

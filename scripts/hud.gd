@@ -16,6 +16,7 @@ var _settler_label: Label
 var _era_label: Label
 var _knowledge_label: Label
 var _iron_nodes: Array[Control] = []
+var _met_nodes: Array[Control] = []
 var _upgrade_btn: Button
 var _goal_label: Label
 var _speed_btn: Button
@@ -128,6 +129,9 @@ func _build_top_bar() -> void:
 		if w in Data.IRON_WARES:
 			_iron_nodes.append(icon)
 			_iron_nodes.append(l)
+		elif w == "met":
+			_met_nodes.append(icon)
+			_met_nodes.append(l)
 	var si := WareIcon.new()
 	si.ware = "siedler"
 	hb.add_child(si)
@@ -286,6 +290,7 @@ func _build_research() -> void:
 	close.text = "Schließen"
 	close.pressed.connect(show_research.bind(false))
 	head.add_child(close)
+	vb.add_child(_people_box(false))
 	var cols := HBoxContainer.new()
 	vb.add_child(cols)
 	for e in Data.EPOCHS.size():
@@ -359,6 +364,7 @@ func show_start(has_save: bool) -> void:
 	sub.text = "Gründe eine Siedlung, forsche dich durch vier Zeitalter\nund behaupte dich gegen das rote Volk."
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(sub)
+	vb.add_child(_people_box(true))
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 10)
@@ -380,6 +386,29 @@ func show_start(has_save: bool) -> void:
 		dim.queue_free()
 		start_chosen.emit(false))
 	hb.add_child(new)
+
+
+## Wappen und Fähigkeiten des eigenen Volks (im Startbild ausführlich, im Forschungsfenster kurz).
+func _people_box(long: bool) -> Control:
+	var p: Dictionary = Data.PEOPLES[Data.PLAYER_PEOPLE]
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	var crest := PeopleCrest.new()
+	crest.custom_minimum_size = Vector2(44, 52) if long else Vector2(26, 30)
+	hb.add_child(crest)
+	var l := Label.new()
+	var lines: Array[String] = ["Volk: %s%s" % [p.name, (" – " + p.desc) if long else ""]]
+	for s in p.skills:
+		lines.append("• %s: %s" % [s.name, s.desc] if long else "• %s" % s.name)
+	l.text = "\n".join(lines) if long else lines[0] + "   " + "   ".join(lines.slice(1))
+	l.add_theme_font_size_override("font_size", 10 if long else 9)
+	l.add_theme_color_override("font_color", Color("4a3018"))
+	if long:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(380, 0)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(l)
+	return hb
 
 
 func _on_game_ended(won: bool) -> void:
@@ -478,6 +507,8 @@ func refresh_stock() -> void:
 	_set_text(_era_label, "· " + Data.EPOCHS[world.epoch])
 	for n in _iron_nodes:
 		n.visible = world.epoch >= 2
+	for n in _met_nodes:
+		n.visible = world.techs.has("ackerbau")
 	_refresh_build_buttons()
 
 
@@ -674,3 +705,23 @@ class TechButton extends Button:
 		var font := get_theme_default_font()
 		draw_string(font, Vector2(0, 13), t.name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 10, Color("3a2a18"))
 		draw_string(font, Vector2(0, 24), sub, HORIZONTAL_ALIGNMENT_CENTER, size.x, 8, Color("5a4a30"))
+
+
+## Wappen der Germanen: Rundschild mit Eiche und zwei Pferdeköpfen.
+class PeopleCrest extends Control:
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.46
+		draw_circle(c, r + 1.5, Color("3a2a18"))
+		draw_circle(c, r, Color("2f6fd0"))
+		draw_arc(c, r - 1.5, 0, TAU, 32, Color("d8b030"), 1.5)
+		var s := r / 20.0
+		# Eiche
+		draw_rect(Rect2(c + Vector2(-1.5, 2) * s, Vector2(3, 10) * s), Color("6b4528"))
+		for q in [Vector2(0, -6), Vector2(-6, -2), Vector2(6, -2), Vector2(-3, -9), Vector2(3, -9)]:
+			draw_circle(c + q * s, 5.0 * s, Color("5e9a3a"))
+		# Pferdeköpfe links und rechts
+		for side in [-1.0, 1.0]:
+			var b := c + Vector2(side * 10, 10) * s
+			draw_line(b, b + Vector2(side * 3, -9) * s, Color("e8d8b0"), 2.0 * s)
+			draw_circle(b + Vector2(side * 4.5, -9.5) * s, 2.2 * s, Color("e8d8b0"))

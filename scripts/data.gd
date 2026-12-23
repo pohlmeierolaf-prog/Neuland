@@ -11,11 +11,11 @@ const BERG := 3
 const TERRAIN_COLORS := [Color("3d7fa8"), Color("d8c58a"), Color("79a94a"), Color("8a8070")]
 
 const WARE_NAMES := {"erz": "Erz", "kohle": "Kohle", "eisen": "Eisen", "staemme": "Stämme", "bretter": "Bretter", "stein": "Stein", "fisch": "Fisch",
-	"getreide": "Getreide", "mehl": "Mehl", "brot": "Brot", "werkzeug": "Werkzeug", "nahrung": "Nahrung", "wissen": "Wissen", "waffe": "Waffen", "soldat": "Soldaten"}
-const WARE_ORDER := ["staemme", "bretter", "stein", "fisch", "getreide", "mehl", "brot", "werkzeug", "waffe", "erz", "kohle", "eisen"]
+	"getreide": "Getreide", "mehl": "Mehl", "brot": "Brot", "met": "Met", "werkzeug": "Werkzeug", "nahrung": "Nahrung", "wissen": "Wissen", "waffe": "Waffen", "soldat": "Soldaten"}
+const WARE_ORDER := ["staemme", "bretter", "stein", "fisch", "getreide", "mehl", "brot", "met", "werkzeug", "waffe", "erz", "kohle", "eisen"]
 const IRON_WARES := ["erz", "kohle", "eisen"]  # erst ab der Eisenzeit in der Leiste
 const FOODS := ["brot", "fisch"]  # was als „Nahrung“ zählt, in dieser Reihenfolge bevorzugt
-const START_STOCK := {"staemme": 0, "bretter": 30, "stein": 20, "fisch": 6, "getreide": 0, "mehl": 0, "brot": 0,
+const START_STOCK := {"staemme": 0, "bretter": 30, "stein": 20, "fisch": 6, "getreide": 0, "mehl": 0, "brot": 0, "met": 0,
 	"werkzeug": 8, "waffe": 0, "erz": 0, "kohle": 0, "eisen": 0}
 const START_SETTLERS := 12
 const START_SOLDIERS := 5
@@ -56,11 +56,14 @@ const BUILDINGS := {
 	"baeckerei": {"name": "Bäckerei", "tech": "ackerbau", "size": 1, "cost": {"bretter": 2, "stein": 2}, "time": 20.0,
 		"worker": true, "tool": true, "inputs": {"mehl": 1}, "makes": "brot", "work": 7.0,
 		"info": "Backt Brot aus Mehl."},
+	"methalle": {"name": "Methalle", "tech": "ackerbau", "size": 1, "cost": {"bretter": 3, "stein": 1}, "time": 20.0,
+		"worker": true, "tool": true, "inputs": {"getreide": 1}, "makes": "met", "work": 10.0,
+		"info": "Braut Met aus Getreide. Met lässt Siedler doppelt so schnell einziehen und stärkt Soldaten."},
 	"werkzeugmacher": {"name": "Werkzeugmacher", "size": 1, "cost": {"bretter": 3, "stein": 1}, "time": 20.0,
 		"worker": true, "inputs": {"bretter": 1, "stein": 1}, "makes": "werkzeug", "work": 10.0, "limit": 8,
 		"info": "Fertigt Werkzeug aus Brettern und Stein (bis 8 im Lager). Jeder Arbeiter braucht eins."},
 	"wohnhaus": {"name": "Wohnhaus", "size": 1, "cost": {"bretter": 3, "stein": 1}, "time": 20.0, "houses": 6,
-		"inputs": {"nahrung": 1},
+		"inputs": {"nahrung": 1}, "bonus_input": "met",
 		"info": "Bis zu 6 neue Siedler ziehen ein, jeder braucht 1 Nahrung (Brot oder Fisch)."},
 	"lager": {"name": "Lagerhaus", "tech": "vorratshaltung", "size": 2, "cost": {"bretter": 4, "stein": 3}, "time": 25.0, "storage": true,
 		"info": "Zweites Warenlager. Träger nutzen immer das nächste Lager."},
@@ -92,10 +95,41 @@ const BUILDINGS := {
 const WORKER_NAMES := {"holzfaeller": "Holzfäller", "foerster": "Förster", "steinbruch": "Steinmetz",
 	"fischer": "Fischer", "bauernhof": "Bauer", "saegewerk": "Säger", "muehle": "Müller", "baeckerei": "Bäcker",
 	"werkzeugmacher": "Werkzeugmacher", "gelehrtenhaus": "Gelehrte", "erzmine": "Bergmann", "kohlemine": "Bergmann",
-	"schmelze": "Schmelzer", "kaserne": "Ausbilder", "waffenschmied": "Waffenschmied"}
+	"schmelze": "Schmelzer", "kaserne": "Ausbilder", "waffenschmied": "Waffenschmied", "methalle": "Metbrauer"}
+
+## Völker mit ihren Fähigkeiten. Der Spieler spielt (vorerst) die Germanen.
+const PEOPLES := {
+	"germanen": {"name": "Germanen", "desc": "Ein Volk der Wälder, das in Langhäusern lebt und hinter Palisaden wacht.",
+		"skills": [
+			{"id": "waldvolk", "name": "Waldvolk",
+				"desc": "Holzfäller und Förster arbeiten 25 % schneller, Setzlinge wachsen doppelt so schnell."},
+			{"id": "palisaden", "name": "Palisaden",
+				"desc": "Wachtürme aus Holz: 3 Stämme und 1 Stein, 30 % schneller gebaut."},
+			{"id": "met", "name": "Methalle & Gelage",
+				"desc": "Met aus der Methalle lässt Siedler doppelt so schnell einziehen; mit Met im Lager kämpfen Soldaten 15 % stärker."},
+		]},
+}
+const PLAYER_PEOPLE := "germanen"
+const PALISADE_COST := {"staemme": 3, "stein": 1}
+
+
+static func has_skill(skill: String, team := 0) -> bool:
+	if team != 0:
+		return false
+	for s in PEOPLES[PLAYER_PEOPLE].skills:
+		if s.id == skill:
+			return true
+	return false
+
+
+## Baukosten mit Volksfähigkeiten (Palisaden: Wachturm aus Holz).
+static func cost(type: String, team := 0) -> Dictionary:
+	if type == "wachturm" and has_skill("palisaden", team):
+		return PALISADE_COST
+	return BUILDINGS[type].cost
 
 const BUILD_MENU := ["holzfaeller", "foerster", "saegewerk", "steinbruch", "fischer", "werkzeugmacher",
-	"wohnhaus", "gelehrtenhaus", "wachturm", "bauernhof", "muehle", "baeckerei", "lager", "erzmine", "kohlemine",
+	"wohnhaus", "gelehrtenhaus", "wachturm", "bauernhof", "muehle", "baeckerei", "methalle", "lager", "erzmine", "kohlemine",
 	"schmelze", "waffenschmied", "kaserne", "festung"]
 
 const EPOCHS := ["Holzzeit", "Steinzeit", "Eisenzeit", "Dampfzeit"]
@@ -192,8 +226,8 @@ static func your(type: String, akk := true) -> String:
 
 static func cost_text(type: String) -> String:
 	var parts: Array[String] = []
-	var cost: Dictionary = BUILDINGS[type].cost
+	var c: Dictionary = cost(type)
 	for w in WARE_ORDER:
-		if cost.has(w):
-			parts.append("%d %s" % [cost[w], WARE_NAMES[w]])
+		if c.has(w):
+			parts.append("%d %s" % [c[w], WARE_NAMES[w]])
 	return ", ".join(parts)

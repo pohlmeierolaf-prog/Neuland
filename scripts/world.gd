@@ -258,7 +258,7 @@ func placement_error(type: String, c: Vector2i, team := 0) -> String:
 
 
 func missing_cost(type: String) -> String:
-	var cost: Dictionary = Data.BUILDINGS[type].cost
+	var cost: Dictionary = Data.cost(type)
 	for w in cost:
 		if stock.get(w, 0) < cost[w]:
 			return Data.WARE_NAMES[w]
@@ -284,7 +284,7 @@ func place(type: String, c: Vector2i, instant := false, team := 0) -> int:
 	var b := {"id": id, "type": type, "pos": c, "done": instant, "progress": 1.0 if instant else 0.0}
 	if not instant:
 		# Baustelle: Material wird von Trägern gebracht, ein Bauarbeiter baut.
-		b.need = (Data.BUILDINGS[type].cost as Dictionary).duplicate()
+		b.need = Data.cost(type, team).duplicate()
 		b.sent = {}
 		b.arrived = {}
 		b.builder = false
@@ -356,7 +356,7 @@ func remove_at(c: Vector2i, id := -1) -> String:
 			return "Feindliche Gebäude kann man nur erobern."
 		soldiers += b.soldiers
 		if b.done:
-			var cost: Dictionary = Data.BUILDINGS[b.type].cost
+			var cost: Dictionary = Data.cost(b.type, b.team)
 			for w in cost:
 				stock[w] += cost[w] / 2
 			for w in b.input:
@@ -427,7 +427,8 @@ func update(delta: float) -> bool:
 		if not b.builder or not _materials_complete(b):
 			continue
 		var before := int(b.progress * 10.0)
-		b.progress = minf(1.0, b.progress + delta * bonus("build") / def.time)
+		var t: float = def.time * (0.7 if b.type == "wachturm" and Data.has_skill("palisaden") else 1.0)
+		b.progress = minf(1.0, b.progress + delta * bonus("build") / t)
 		if int(b.progress * 10.0) != before:
 			visual = true
 		if b.progress >= 1.0:
@@ -565,8 +566,12 @@ func _dispatch() -> void:
 				_spawn("abholer", path, "", id)
 				continue
 		# Rohstoffe anliefern (bis zu 2 je Sorte vorrätig)
-		var inputs: Dictionary = def.get("inputs", {})
-		for slot in inputs:
+		if def.has("houses") and b.made >= Data.houses(b):
+			continue  # Wohnhaus ist voll
+		var slots: Array = def.get("inputs", {}).keys()
+		if def.has("bonus_input") and Data.has_skill("met"):
+			slots.append(def.bonus_input)  # Met fürs Wohnhaus, wenn welcher da ist
+		for slot in slots:
 			if b.input.get(slot, 0) + b.in_sent.get(slot, 0) >= 2:
 				continue
 			var ware := ""
@@ -879,6 +884,8 @@ func work_speed(b: Dictionary) -> float:
 		var boost: Dictionary = Data.TECHS[id].get("boost", {})
 		if boost.has("types") and b.type in boost.types:
 			f *= boost.f
+	if b.type in ["holzfaeller", "foerster"] and Data.has_skill("waldvolk", b.team):
+		f *= 1.25
 	return f
 
 
@@ -973,7 +980,8 @@ func _free_for_enemy(c: Vector2i) -> bool:
 
 func strength(team: int) -> float:
 	if team == 0:
-		return bonus("soldier")
+		var met := 1.15 if Data.has_skill("met") and stock.get("met", 0) > 0 else 1.0
+		return bonus("soldier") * met
 	return ai.soldier_strength() if ai else 1.0
 
 
@@ -1149,6 +1157,10 @@ func attack(target: int) -> String:
 	var n := _gather_attackers(target, true, 0)
 	if n == 0:
 		return "Keine Soldaten in Reichweite. Baue Wachtürme näher heran."
+	if Data.has_skill("met") and stock.get("met", 0) > 0:
+		stock.met -= 1  # ein Gelage vor dem Kampf
+		stock_changed.emit()
+		return "%d Soldaten ziehen mit Met gestärkt in den Kampf!" % n
 	return "%d Soldaten ziehen in den Kampf!" % n
 
 

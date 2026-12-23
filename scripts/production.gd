@@ -32,7 +32,8 @@ static func _house(w: World, b: Dictionary, def: Dictionary, delta: float) -> bo
 		b.note = "Wartet auf Nahrung (Brot oder Fisch)."
 		return false
 	b.note = ""
-	b.timer += delta
+	var met: bool = b.input.get("met", 0) > 0
+	b.timer += delta * (2.0 if met else 1.0)
 	if b.timer < 10.0:
 		return false
 	var path := w.path_from_storage(w.door(b.pos))
@@ -41,6 +42,8 @@ static func _house(w: World, b: Dictionary, def: Dictionary, delta: float) -> bo
 	b.timer = 0.0
 	b.made += 1
 	b.input.nahrung -= 1
+	if met:
+		b.input.met -= 1
 	path.reverse()
 	w._spawn("rueckweg", path, "", -1, false)
 	w.message.emit("Ein neuer Siedler ist eingezogen.")
@@ -206,7 +209,7 @@ static func _finish_work(w: World, kind: String, c: Vector2i) -> String:
 		"plant":
 			if _free_ground(w, c):
 				w.tree[i] = 5
-				w.grow[i] = TREE_GROW
+				w.grow[i] = TREE_GROW * (0.5 if Data.has_skill("waldvolk") else 1.0)
 				w._astar_dirty = true
 		"field":
 			if w.field[i] == 4:
