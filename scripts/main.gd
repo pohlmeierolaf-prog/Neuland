@@ -71,7 +71,7 @@ func _ready() -> void:
 	hud.set_goal(goal)
 	if demo:
 		world.demo_setup()
-		world.knowledge = 30
+		world.knowledge = 90
 		for k in 3000:
 			world.update(0.1)
 		started = true
