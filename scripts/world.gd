@@ -147,26 +147,32 @@ func _near(c: Vector2i, t: int, r: int) -> bool:
 
 
 func _place_start(rng: RandomNumberGenerator) -> void:
-	var best := Vector2i(W / 2, H / 2)
-	var best_score := -1
-	for y in range(H / 2 - 14, H / 2 + 15):
-		for x in range(W / 2 - 14, W / 2 + 15):
+	# Startplatz zufällig unter allen guten Plätzen der Karte wählen (nicht immer die Mitte)
+	var cands: Array[Vector2i] = []
+	var scores: Array[int] = []
+	var top := 0
+	for y in range(9, H - 9, 2):
+		for x in range(9, W - 9, 2):
 			var score := 0
 			var ok := true
 			for dy in range(-6, 7):
 				for dx in range(-6, 7):
-					var o := Vector2i(x + dx, y + dy)
-					if not inside(o):
-						ok = false
-						continue
-					var t := terrain[idx(o)]
+					var t := terrain[idx(Vector2i(x + dx, y + dy))]
 					if absi(dx) <= 2 and absi(dy) <= 2 and t != Data.WIESE:
 						ok = false
 					if t == Data.WIESE:
 						score += 1
-			if ok and score > best_score:
-				best_score = score
-				best = Vector2i(x, y)
+			if ok:
+				cands.append(Vector2i(x, y))
+				scores.append(score)
+				top = maxi(top, score)
+	var good: Array[Vector2i] = []
+	for k in cands.size():
+		if scores[k] >= top * 0.8:
+			good.append(cands[k])
+	var best := Vector2i(W / 2, H / 2)
+	if not good.is_empty():
+		best = good[rng.randi() % good.size()]
 	for dy in range(-3, 4):
 		for dx in range(-3, 4):
 			var o := best + Vector2i(dx, dy)

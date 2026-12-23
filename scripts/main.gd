@@ -45,7 +45,7 @@ func _ready() -> void:
 		add_child(g)
 		return
 	var demo := hash_s == "#demo"
-	world.generate(20261218 if demo else randi() % 1000000)
+	world.generate(20261218 if demo else _new_seed())
 	for layer in [ground, objects, units, overlay]:
 		layer.world = world
 		add_child(layer)
@@ -79,12 +79,18 @@ func _ready() -> void:
 		hud.show_start(SaveGame.exists())
 
 
+## Jede neue Partie mit anderer Karte und anderem Startplatz.
+func _new_seed() -> int:
+	randomize()
+	return (randi() ^ int(Time.get_unix_time_from_system() * 1000.0)) % 1000000
+
+
 func _on_start(resume: bool) -> void:
 	if resume:
 		var err: String = SaveGame.load_into(world)
 		if err != "":
 			hud.toast(err + " Neues Spiel gestartet.")
-			world.generate(randi() % 1000000)
+			world.generate(_new_seed())
 			world._changed()
 		else:
 			goal = world.loaded_goal
