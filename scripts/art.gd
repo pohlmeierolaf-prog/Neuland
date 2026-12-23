@@ -13,6 +13,14 @@ const WOOD := Color("9a6a3a")
 
 ## Ausbaustufe des gerade gezeichneten Gebäudes (färbt Wände und Dach von house()).
 static var level := 1
+## Äußere Zeichen-Transformation (z. B. verkleinert im Baumenü), damit Symbole darin richtig sitzen.
+static var xf := Transform2D.IDENTITY
+
+## Zunftschild je Betrieb: welches Symbol hängt über der Tür.
+const SIGNS := {"holzfaeller": "axt", "foerster": "setzling", "steinbruch": "spitzhacke", "fischer": "fisch",
+	"bauernhof": "getreide", "saegewerk": "bretter", "muehle": "mehl", "baeckerei": "brot",
+	"werkzeugmacher": "werkzeug", "gelehrtenhaus": "wissen", "erzmine": "erz", "kohlemine": "kohle",
+	"schmelze": "eisen", "kaserne": "soldat", "waffenschmied": "waffe"}
 
 
 ## Vieleck nur zeichnen, wenn es gültig ist (fängt entartete Formen ab).
@@ -103,19 +111,35 @@ static func house(ci: CanvasItem, p: Vector2, hw: float, wh: float, rh: float, w
 	var R := p + Vector2(hw, 0)
 	var T := p + Vector2(0, -hh)
 	var B := p + Vector2(0, hh)
-	var up := Vector2(0, -wh)
+	# Stufe 2 „Steinhaus“: Steinmauern, Ziegeldach, höher, Schornstein, Sockel.
+	# Stufe 3: zweites Stockwerk mit Fensterreihe, Schieferdach, Dachgaube, goldene Fahne.
 	if level >= 2:
 		wall = wall.lerp(Color("c8c0b0"), 0.7)
 		timber = false
+		wh += 3.0
+		if roof == THATCH:
+			roof = TILE_ROOF
 	if level >= 3:
 		roof = SLATE.darkened(0.1)
-		wh += 2.0
-		up = Vector2(0, -wh)
+		wh += 6.0
+	var up := Vector2(0, -wh)
 	fill(ci, PackedVector2Array([L, B, B + up, L + up]), wall)
 	if level >= 2:
 		for k in [0.25, 0.5, 0.75]:
-			ci.draw_line(L.lerp(B, 0.0) + up * k, B + up * k, wall.darkened(0.15), 1.0)
+			ci.draw_line(L + up * k, B + up * k, wall.darkened(0.15), 1.0)
 	fill(ci, PackedVector2Array([B, R, R + up, B + up]), wall.darkened(0.25))
+	if level >= 2:
+		var sock := Vector2(0, -2.5)
+		fill(ci, PackedVector2Array([L, B, B + sock, L + sock]), Color("7a7468"), false)
+		fill(ci, PackedVector2Array([B, R, R + sock, B + sock]), Color("5e5950"), false)
+	if level >= 3:
+		var lit := Color("f0d070")
+		for k in [0.22, 0.78]:
+			var q := L.lerp(B, k) + up * 0.8
+			ci.draw_rect(Rect2(q + Vector2(-1, -1.5), Vector2(2, 3)), lit)
+		for k in [0.3, 0.7]:
+			var q := B.lerp(R, k) + up * 0.8
+			ci.draw_rect(Rect2(q + Vector2(-1, -1.5), Vector2(2, 3)), lit.darkened(0.2))
 	if timber:
 		for k in [0.33, 0.66]:
 			var a := L.lerp(B, k)
@@ -139,6 +163,16 @@ static func house(ci: CanvasItem, p: Vector2, hw: float, wh: float, rh: float, w
 	fill(ci, PackedVector2Array([B + up, R + up, r2]), wall.darkened(0.15))
 	fill(ci, PackedVector2Array([L + up + ov + Vector2(-1.5, 0), B + up + ov, r2, r1 + Vector2(-1.5, 0)]), roof)
 	ci.draw_line(r1, r2, roof.lightened(0.3), 1.0)
+	if level >= 3:
+		# Dachgaube mit Fenster
+		var m := (L + up + B + up + r1 + r2) * 0.25 + Vector2(0, 1)
+		fill(ci, PackedVector2Array([m + Vector2(-2.5, 2), m + Vector2(2.5, 2), m + Vector2(2.5, -2),
+			m + Vector2(0, -4.5), m + Vector2(-2.5, -2)]), wall)
+		ci.draw_rect(Rect2(m + Vector2(-1, -1.5), Vector2(2, 2.5)), Color("f0d070"))
+	if level >= 2:
+		var ch := r1.lerp(r2, 0.75) + Vector2(0, 1)
+		ci.draw_rect(Rect2(ch + Vector2(-1.5, -6), Vector2(3, 6)), Color("8a4a3a"))
+		ci.draw_rect(Rect2(ch + Vector2(-1.5, -6), Vector2(3, 6)), OUTLINE, false, 1.0)
 
 
 ## Runder Turm mit Spitzdach.
@@ -164,6 +198,33 @@ static func flag(ci: CanvasItem, p: Vector2, team: Color, wave := 0.0) -> void:
 	fill(ci, PackedVector2Array([p + Vector2(0, -9), p + Vector2(6, -8 + w), p + Vector2(0, -5)]), team)
 
 
+## Zunftschild am Ausleger: Symbol des Gewerks, Rahmen zeigt die Stufe (Holz, Silber, Gold).
+static func trade_sign(ci: CanvasItem, type: String, p: Vector2, lvl := 1) -> void:
+	var big: bool = Data.BUILDINGS[type].size == 2
+	var a := p + (Vector2(-21, -14) if big else Vector2(-9, -9))
+	if type in ["erzmine", "kohlemine"]:
+		a = p + Vector2(-10, -4)
+	elif type == "muehle":
+		a = p + Vector2(-6, -5)
+	ci.draw_line(a, a + Vector2(-6, 0), Color("3a2a18"), 1.2)
+	ci.draw_line(a + Vector2(-2, 0), a + Vector2(0, 3), Color("3a2a18"), 1.0)
+	var r := Rect2(a + Vector2(-12, 1), Vector2(10, 9))
+	var frame: Color = [Color("5a3a20"), Color("c8ccd4"), Color("e8c040")][lvl - 1]
+	ci.draw_line(r.position + Vector2(2, 0), r.position + Vector2(2, -1), Color("3a2a18"), 1.0)
+	ci.draw_line(r.position + Vector2(8, 0), r.position + Vector2(8, -1), Color("3a2a18"), 1.0)
+	ci.draw_rect(r.grow(1.0), OUTLINE)
+	ci.draw_rect(r.grow(0.5), frame)
+	ci.draw_rect(r, Color("f2e6c4"))
+	icon_at(ci, SIGNS[type], r.get_center(), 0.62)
+
+
+## Warensymbol verkleinert an eine Stelle zeichnen (berücksichtigt xf).
+static func icon_at(ci: CanvasItem, ware: String, p: Vector2, sc: float) -> void:
+	ci.draw_set_transform_matrix(xf * Transform2D(0.0, Vector2(sc, sc), 0.0, p))
+	ware_icon(ci, ware, Vector2.ZERO)
+	ci.draw_set_transform_matrix(xf)
+
+
 static func woodpile(ci: CanvasItem, p: Vector2) -> void:
 	for k in 3:
 		var q := p + Vector2(k * 3 - 3, -(k % 2) * 2.0)
@@ -175,6 +236,8 @@ static func building(ci: CanvasItem, type: String, p: Vector2, progress := 1.0, 
 		lvl := 1) -> void:
 	level = lvl
 	_building(ci, type, p, progress, team)
+	if progress >= 1.0 and SIGNS.has(type):
+		trade_sign(ci, type, p, lvl)
 	if lvl >= 3 and progress >= 1.0:
 		var big: bool = Data.BUILDINGS[type].size == 2
 		flag(ci, p + Vector2(-6 if not big else -14, -18 if not big else -30), Color("d8b030"))
@@ -196,16 +259,35 @@ static func _building(ci: CanvasItem, type: String, p: Vector2, progress: float,
 			tower(ci, c + Vector2(0, -12), 7, 30, STONE, SLATE, team)
 		"holzfaeller":
 			shadow(ci, c, 12)
-			house(ci, c, 10, 9, 7, WALL, THATCH)
-			woodpile(ci, c + Vector2(-9, 4))
+			house(ci, c, 10, 9, 7, Color("b08050"), THATCH)  # Blockhütte aus Stämmen
+			if level < 2:
+				for k in [0.25, 0.5, 0.75]:
+					ci.draw_line(c + Vector2(-10, -9 * k), c + Vector2(0, 5 - 9 * k), Color("7a5430"), 1.0)
+			woodpile(ci, c + Vector2(-9, 5))
+			# Hackklotz mit Axt
+			ellipse(ci, c + Vector2(11, 5), 2.6, 1.3, Color("d9b07a"))
+			ci.draw_rect(Rect2(c + Vector2(8.4, 5), Vector2(5.2, 2.5)), Color("7a5430"))
+			ci.draw_line(c + Vector2(11, 5), c + Vector2(14, 0), Color("6b4528"), 1.2)
+			ci.draw_line(c + Vector2(13, 0), c + Vector2(15, 1.5), Color("b0b6bc"), 1.5)
 		"foerster":
 			shadow(ci, c, 12)
 			house(ci, c, 10, 9, 7, WALL, Color("5e8a3a"))
-			tree(ci, c + Vector2(11, 6), 3, 2)
+			# Pflanzgarten mit Zaun und Setzlingen
+			for k in 4:
+				var q := c + Vector2(6 + k * 2.5, 8 - k * 1.25)
+				ci.draw_line(q, q + Vector2(0, -3), WOOD, 1.0)
+			ci.draw_line(c + Vector2(6, 6), c + Vector2(13.5, 2.25), WOOD, 1.0)
+			for q in [c + Vector2(9, 3), c + Vector2(12, 1.5), c + Vector2(10.5, 6)]:
+				ci.draw_line(q, q + Vector2(0, -3), Color("5a7a2a"), 1.0)
+				ci.draw_circle(q + Vector2(0, -3.5), 1.6, Color("6aa040"))
 		"steinbruch":
 			shadow(ci, c, 12)
 			house(ci, c, 10, 8, 7, STONE.lightened(0.2), THATCH)
-			rock(ci, c + Vector2(-10, 5), 1, 1)
+			rock(ci, c + Vector2(11, 5), 1, 1)
+			# zugehauene Steinquader
+			for q in [c + Vector2(-12, 5), c + Vector2(-8, 7), c + Vector2(-10, 2.5)]:
+				ci.draw_rect(Rect2(q, Vector2(4, 2.5)), Color("c8c4ba"))
+				ci.draw_rect(Rect2(q, Vector2(4, 2.5)), OUTLINE, false, 1.0)
 		"saegewerk":
 			shadow(ci, c, 24)
 			house(ci, c, 20, 12, 10, WALL, TILE_ROOF)
@@ -217,8 +299,20 @@ static func _building(ci: CanvasItem, type: String, p: Vector2, progress: float,
 		"fischer":
 			shadow(ci, c, 12)
 			house(ci, c, 10, 8, 7, Color("d8c8a0"), Color("6a8aa0"))
-			ci.draw_line(c + Vector2(9, 4), c + Vector2(14, -8), Color("6b4528"), 1.0)
-			ci.draw_line(c + Vector2(14, -8), c + Vector2(15, 2), Color("dddddd", 0.8), 1.0)
+			# Netz zum Trocknen und hängende Fische
+			ci.draw_line(c + Vector2(8, 6), c + Vector2(8, -4), WOOD, 1.0)
+			ci.draw_line(c + Vector2(15, 2.5), c + Vector2(15, -7.5), WOOD, 1.0)
+			ci.draw_line(c + Vector2(8, -4), c + Vector2(15, -7.5), WOOD, 1.0)
+			for k in 4:
+				var t := k / 3.0
+				var top := c + Vector2(8, -4).lerp(Vector2(15, -7.5), t)
+				ci.draw_line(top, top + Vector2(0, 6), Color(0.85, 0.85, 0.8, 0.8), 0.6)
+			for k in 3:
+				var q := c + Vector2(8, -2).lerp(Vector2(15, -5.5), k / 2.0) + Vector2(0, 2)
+				ci.draw_line(q, q + Vector2(0.4, 2.8), Color("7a9ab0"), 1.2)
+			# kleines Boot
+			fill(ci, PackedVector2Array([c + Vector2(-15, 4), c + Vector2(-7, 8), c + Vector2(-8, 9.5), c + Vector2(-14, 6.5)]),
+				Color("8a5a2e"))
 		"bauernhof":
 			shadow(ci, c, 24)
 			house(ci, c + Vector2(-4, 0), 16, 10, 9, WALL, THATCH)
@@ -227,8 +321,10 @@ static func _building(ci: CanvasItem, type: String, p: Vector2, progress: float,
 			ci.draw_rect(Rect2(c + Vector2(10, -6), Vector2(6, 9)), OUTLINE, false, 1.0)
 		"muehle":
 			shadow(ci, c, 10)
-			tower(ci, c, 6, 18, WALL, THATCH)
-			var hub := c + Vector2(-3, -15)
+			var mh := 18.0 + 4.0 * (level - 1)
+			tower(ci, c, 6 + (level - 1), mh, WALL if level < 2 else STONE.lightened(0.2),
+				[THATCH, TILE_ROOF, SLATE][level - 1])
+			var hub := c + Vector2(-3, 3 - mh)
 			var a := 0.0
 			for k in 4:
 				var dir := Vector2.from_angle(a + k * PI * 0.5 + 0.4)
@@ -239,13 +335,24 @@ static func _building(ci: CanvasItem, type: String, p: Vector2, progress: float,
 		"baeckerei":
 			shadow(ci, c, 12)
 			house(ci, c, 10, 9, 7, Color("f0d8b0"), TILE_ROOF)
-			ci.draw_rect(Rect2(c + Vector2(5, -20), Vector2(3, 6)), Color("8a6a5a"))
-			ci.draw_circle(c + Vector2(-9, 5), 2.2, Color("c08040"))
+			# gemauerter Backofen mit Glut
+			var ov := c + Vector2(11, 5)
+			ellipse(ci, ov, 5.5, 4.2, OUTLINE)
+			ellipse(ci, ov, 5, 3.8, Color("b0603a"))
+			ellipse(ci, ov + Vector2(-1, -1.2), 3, 2, Color("c8784a"))
+			ellipse(ci, ov + Vector2(-2.5, 1.5), 1.6, 1.2, Color("ff9030"))
+			ci.draw_circle(c + Vector2(-9, 6), 2.2, Color("c08040"))
 		"werkzeugmacher":
 			shadow(ci, c, 12)
 			house(ci, c, 10, 9, 7, STONE.lightened(0.3), SLATE)
-			ci.draw_line(c + Vector2(-12, 6), c + Vector2(-7, 1), Color("6b4528"), 1.5)
-			ci.draw_rect(Rect2(c + Vector2(-8.5, 0), Vector2(3, 2)), Color("8a8e92"))
+			# Amboss und Schleifstein
+			var an := c + Vector2(11, 5)
+			ci.draw_rect(Rect2(an + Vector2(-1.5, -2), Vector2(3, 3)), Color("4a4e52"))
+			fill(ci, PackedVector2Array([an + Vector2(-4, -2), an + Vector2(4, -2), an + Vector2(3, -4), an + Vector2(-2.5, -4)]),
+				Color("5a5e62"))
+			ci.draw_circle(c + Vector2(-11, 3), 3.2, OUTLINE)
+			ci.draw_circle(c + Vector2(-11, 3), 2.6, Color("a8a090"))
+			ci.draw_line(c + Vector2(-11, 3), c + Vector2(-8, 7), WOOD, 1.0)
 		"gelehrtenhaus":
 			shadow(ci, c, 12)
 			house(ci, c + Vector2(-2, 0), 9, 10, 7, Color("e8e0d0"), Color("6a5a8a"))
@@ -267,6 +374,16 @@ static func _building(ci: CanvasItem, type: String, p: Vector2, progress: float,
 			if level >= 2:
 				ci.draw_rect(Rect2(c + Vector2(-12, -14), Vector2(5, 14)), Color("c8c0b0"))
 				ci.draw_rect(Rect2(c + Vector2(-12, -14), Vector2(5, 14)), OUTLINE, false, 1.0)
+			if level >= 3:
+				# Förderrad auf dem Turm
+				var wh := c + Vector2(-9.5, -18)
+				ci.draw_line(c + Vector2(-12, -14), wh, WOOD, 1.2)
+				ci.draw_line(c + Vector2(-7, -14), wh, WOOD, 1.2)
+				ci.draw_arc(wh, 4.5, 0, TAU, 14, OUTLINE, 2.0)
+				ci.draw_arc(wh, 4.5, 0, TAU, 14, Color("8a6a40"), 1.0)
+				for k in 3:
+					var d := Vector2.from_angle(k * PI / 3.0) * 4.5
+					ci.draw_line(wh - d, wh + d, Color("8a6a40"), 0.8)
 		"schmelze":
 			shadow(ci, c, 12)
 			house(ci, c, 10, 8, 6, STONE.darkened(0.1), SLATE)
@@ -309,8 +426,7 @@ static func _building(ci: CanvasItem, type: String, p: Vector2, progress: float,
 			woodpile(ci, c + Vector2(14, 6))
 		"wohnhaus":
 			shadow(ci, c, 12)
-			var grow := 3.0 * (level - 1)
-			house(ci, c, 10 + grow * 0.5, 10 + grow, 8, WALL, TILE_ROOF)
+			house(ci, c, 10 + (level - 1), 10, 8, WALL, THATCH)
 			if level >= 2:
 				# Anbau mit eigenem Dach
 				house(ci, c + Vector2(9, 3), 5, 7, 5, WALL, TILE_ROOF, false, false)
@@ -412,15 +528,25 @@ static func person(ci: CanvasItem, p: Vector2, shirt: Color, phase: float, ware 
 	if builder:
 		ci.draw_line(p + Vector2(1.5, -5 - bob), p + Vector2(3.5, -7 - bob), Color("5a3a20"), 1.0)
 	if ware != "":
-		ci.draw_set_transform(p + Vector2(0, -12.5 - bob), 0.0, Vector2(0.5, 0.5))
-		ware_icon(ci, ware, Vector2.ZERO)
-		ci.draw_set_transform(Vector2.ZERO)
+		icon_at(ci, ware, p + Vector2(0, -12.5 - bob), 0.5)
 
 
 # --- Symbole ---------------------------------------------------------------
 
 static func ware_icon(ci: CanvasItem, ware: String, p: Vector2) -> void:
 	match ware:
+		"axt":
+			ci.draw_line(p + Vector2(-5, 6), p + Vector2(4, -5), Color("8a5a2e"), 2.0)
+			fill(ci, PackedVector2Array([p + Vector2(1, -6), p + Vector2(7, -7), p + Vector2(6, 0), p + Vector2(3, -2)]),
+				Color("a8aeb4"))
+		"setzling":
+			ci.draw_rect(Rect2(p + Vector2(-5, 3), Vector2(10, 3)), Color("7a5a3a"))
+			ci.draw_line(p + Vector2(0, 3), p + Vector2(0, -4), Color("5a7a2a"), 1.5)
+			ellipse(ci, p + Vector2(-3, -3), 3, 1.8, Color("6aa040"))
+			ellipse(ci, p + Vector2(3, -5), 3, 1.8, Color("7ab850"))
+		"spitzhacke":
+			ci.draw_line(p + Vector2(-4, 7), p + Vector2(2, -4), Color("8a5a2e"), 2.0)
+			ci.draw_arc(p + Vector2(2, 2), 7.0, -2.6, -0.4, 8, Color("9aa0a6"), 2.0)
 		"staemme":
 			ci.draw_rect(Rect2(p + Vector2(-5, -1), Vector2(10, 4)), Color("8a5a2e"))
 			ci.draw_rect(Rect2(p + Vector2(-5, -5), Vector2(10, 4)), Color("9a6a3a"))

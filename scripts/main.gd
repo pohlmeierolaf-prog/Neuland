@@ -37,7 +37,14 @@ const AUTOSAVE := 60.0
 
 
 func _ready() -> void:
-	var demo := OS.has_feature("web") and str(JavaScriptBridge.eval("location.hash", true)) == "#demo"
+	var hash_s := str(JavaScriptBridge.eval("location.hash", true)) if OS.has_feature("web") else ""
+	if hash_s.begins_with("#galerie"):
+		# Test-Abkürzung: alle Betriebe in allen Ausbaustufen
+		var g := Gallery.new()
+		g.page = int(hash_s == "#galerie2")
+		add_child(g)
+		return
+	var demo := hash_s == "#demo"
 	world.generate(20261218 if demo else randi() % 1000000)
 	for layer in [ground, objects, units, overlay]:
 		layer.world = world

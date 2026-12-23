@@ -88,6 +88,12 @@ const BUILDINGS := {
 		"work": 10.0, "info": "Fertigt Speere und Schilde aus Brettern und Stein."},
 }
 
+## Berufsbezeichnung des Arbeiters je Betrieb.
+const WORKER_NAMES := {"holzfaeller": "Holzfäller", "foerster": "Förster", "steinbruch": "Steinmetz",
+	"fischer": "Fischer", "bauernhof": "Bauer", "saegewerk": "Säger", "muehle": "Müller", "baeckerei": "Bäcker",
+	"werkzeugmacher": "Werkzeugmacher", "gelehrtenhaus": "Gelehrte", "erzmine": "Bergmann", "kohlemine": "Bergmann",
+	"schmelze": "Schmelzer", "kaserne": "Ausbilder", "waffenschmied": "Waffenschmied"}
+
 const BUILD_MENU := ["holzfaeller", "foerster", "saegewerk", "steinbruch", "fischer", "werkzeugmacher",
 	"wohnhaus", "gelehrtenhaus", "wachturm", "bauernhof", "muehle", "baeckerei", "lager", "erzmine", "kohlemine",
 	"schmelze", "waffenschmied", "kaserne", "festung"]

@@ -628,8 +628,10 @@ class BuildButton extends Button:
 		var sc := 0.7 if big else 0.95
 		if tall:
 			sc *= 0.75
-		draw_set_transform(Vector2(size.x * 0.5, 32 if tall else 28), 0.0, Vector2.ONE * sc)
+		Art.xf = Transform2D(0.0, Vector2.ONE * sc, 0.0, Vector2(size.x * 0.5, 32 if tall else 28))
+		draw_set_transform_matrix(Art.xf)
 		Art.building(self, type, Vector2.ZERO, 1.0, Data.TEAM_COLORS[0])
+		Art.xf = Transform2D.IDENTITY
 		draw_set_transform(Vector2.ZERO)
 		var font := get_theme_default_font()
 		draw_string(font, Vector2(0, 42), def.name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, Color("3a2a18"))

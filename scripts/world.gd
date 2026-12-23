@@ -484,39 +484,59 @@ func path_from_storage(target: Vector2i) -> Array[Vector2i]:
 	return []
 
 
+## Diese Arbeiter werden bei Siedlermangel zuerst zum Bauen abgezogen (Holz, Bretter, Stein zuletzt).
+const RECALL_ORDER := ["gelehrtenhaus", "kaserne", "waffenschmied", "baeckerei", "muehle", "bauernhof",
+	"schmelze", "erzmine", "kohlemine", "werkzeugmacher", "fischer", "foerster", "steinbruch", "holzfaeller", "saegewerk"]
+
+
+## Was eine Baustelle als Nächstes braucht: "*" = Bauarbeiter, sonst eine Ware aus dem Lager ("" = nichts).
+func _site_need(b: Dictionary) -> String:
+	if not b.builder_sent:
+		return "*"
+	for w in Data.WARE_ORDER:
+		if b.need.has(w) and b.sent.get(w, 0) < b.need[w] and stock.get(w, 0) > 0:
+			return w
+	return ""
+
+
 func _dispatch() -> void:
 	var ids := buildings.keys()
 	ids.sort()
+	# 1. Baustellen haben Vorrang
+	var waiting := false
+	for id in ids:
+		var b: Dictionary = buildings[id]
+		if b.team != 0 or b.done or not has_road_link(b):
+			continue
+		var ware := _site_need(b)
+		if ware == "":
+			continue
+		if settlers <= 0:
+			waiting = true
+			continue
+		var path := path_from_storage(door(b.pos))
+		if path.is_empty():
+			continue
+		if ware == "*":
+			b.builder_sent = true
+			_spawn("bauarbeiter", path, "", id)
+		else:
+			b.sent[ware] = b.sent.get(ware, 0) + 1
+			stock[ware] -= 1
+			_spawn("traeger", path, ware, id)
+	if waiting:
+		# Siedlermangel: Betriebe warten, ein Arbeiter legt die Arbeit nieder und hilft beim Bau
+		_free_worker()
+		return
+	# 2. Betriebe
 	for id in ids:
 		if settlers <= 0:
 			return
 		var b: Dictionary = buildings[id]
-		if b.team != 0 or not has_road_link(b):
+		if b.team != 0 or not b.done or not has_road_link(b):
 			continue
 		var def: Dictionary = Data.BUILDINGS[b.type]
 		var path: Array[Vector2i] = []
-		if not b.done:
-			var ware := ""
-			if not b.builder_sent:
-				ware = "*"
-			else:
-				for w in Data.WARE_ORDER:
-					if b.need.has(w) and b.sent.get(w, 0) < b.need[w] and stock.get(w, 0) > 0:
-						ware = w
-						break
-			if ware == "":
-				continue
-			path = path_from_storage(door(b.pos))
-			if path.is_empty():
-				continue
-			if ware == "*":
-				b.builder_sent = true
-				_spawn("bauarbeiter", path, "", id)
-			else:
-				b.sent[ware] = b.sent.get(ware, 0) + 1
-				stock[ware] -= 1
-				_spawn("traeger", path, ware, id)
-			continue
 		# Arbeiter einstellen
 		if def.get("worker", false) and not b.worker_sent:
 			if def.get("tool", false) and stock.werkzeug <= 0:
@@ -557,6 +577,38 @@ func _dispatch() -> void:
 			b.in_sent[slot] = b.in_sent.get(slot, 0) + 1
 			_spawn("traeger", path, ware, id, true, slot)
 			break
+
+
+## Holt einen Arbeiter aus dem entbehrlichsten Betrieb zurück ins Lager (mit seinem Werkzeug).
+func _free_worker() -> void:
+	for c in carriers:
+		if c.kind == "rueckweg":
+			return  # es kommen ohnehin gleich Siedler zurück
+	var best := -1
+	var best_rank := 999
+	for id in buildings:
+		var b: Dictionary = buildings[id]
+		if b.team != 0 or not b.done or not b.worker or b.state != "drinnen" or not has_road_link(b):
+			continue
+		var rank := RECALL_ORDER.find(b.type)
+		if rank != -1 and rank < best_rank:
+			best_rank = rank
+			best = id
+	if best == -1:
+		return
+	var b: Dictionary = buildings[best]
+	var path := path_from_storage(door(b.pos))
+	if path.is_empty():
+		return
+	path.reverse()
+	var def: Dictionary = Data.BUILDINGS[b.type]
+	b.worker = false
+	b.worker_sent = false
+	b.timer = 0.0
+	var job: String = Data.WORKER_NAMES.get(b.type, "Arbeiter")
+	b.note = "Der %s hilft beim Bauen (zu wenig Siedler)." % job
+	_spawn("rueckweg", path, "werkzeug" if def.get("tool", false) else "", -1, false)
+	message.emit("Zu wenig Siedler: Der %s legt die Arbeit nieder und hilft beim Bauen." % job)
 
 
 func _spawn(kind: String, path: Array[Vector2i], ware: String, target: int, from_pool := true, slot := "") -> void:

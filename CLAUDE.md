@@ -69,3 +69,8 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
   Wird im Spielstand mitgespeichert (Feld `land`, optional).
 - Ausbau auch für Wohnhaus (Bürgerhaus/Stadthaus: 6/12/20 Siedler) und Wachturm (Steinturm/Bergfried: 2/3/4 Soldaten),
   siehe `Data.LEVEL_NAMES`, `Data.upgradable()`.
+- Siedlermangel: `_dispatch` bedient zuerst Baustellen; fehlen Siedler, ruht alles andere und `_free_worker()` holt
+  einen Arbeiter (Reihenfolge `World.RECALL_ORDER`, Holz/Bretter/Stein zuletzt) samt Werkzeug zurück.
+- Grafik: Zunftschild je Gewerk (`Art.SIGNS`, Rahmen Holz/Silber/Gold = Stufe), `house()` zeigt Stufe 2/3 deutlich
+  (Sockel, Schornstein, 2. Stock, Gaube). Symbole in transformierten Zeichnungen über `Art.icon_at` / `Art.xf`.
+- Test-Abkürzungen: `#demo`, `#galerie` / `#galerie2` (alle Gebäude in Stufe 1–3).
