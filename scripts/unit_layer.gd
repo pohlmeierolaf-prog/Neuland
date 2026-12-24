@@ -36,7 +36,14 @@ func _draw() -> void:
 			var swing := absf(sin(_t * 7.0)) if fighting else 0.0
 			Art.soldier(self, it[1], Data.TEAM_COLORS[c.team], 0.0 if fighting else _t * 9.0 + it[1].x, swing)
 			continue
-		var builder: bool = c.kind == "bauarbeiter"
+		var builder: bool = c.kind == "bauarbeiter" or c.kind == "roder"
+		var path_c: Array[Vector2i] = c.path
+		if c.kind == "roder" and c.i >= path_c.size() - 1:
+			# räumt: steht still und schwingt die Axt
+			Art.person(self, it[1], BUILDER_SHIRT, 0.0, "", true)
+			var swing := absf(sin(_t * 6.0 + it[1].x)) * 3.0
+			draw_line(it[1] + Vector2(1.5, -5), it[1] + Vector2(4, -8 + swing), Color("5a3a20"), 1.2)
+			continue
 		Art.person(self, it[1], BUILDER_SHIRT if builder else CARRIER_SHIRT, _t * 9.0 + it[1].x, c.ware, builder)
 	for id in w.buildings:
 		var b: Dictionary = w.buildings[id]

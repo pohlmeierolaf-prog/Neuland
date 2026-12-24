@@ -334,7 +334,7 @@ func _tap(pos: Vector2) -> void:
 				hud.toast("Baustelle angelegt – jetzt einen Weg zur Burg ziehen.")
 		Mode.ROAD:
 			if road_start == World.NONE:
-				if world.is_road(c):
+				if world.has_road_or_plan(c):
 					_start_road(c)
 				else:
 					hud.toast("Starte auf einem Weg oder einer Fahne.")
@@ -346,7 +346,8 @@ func _tap(pos: Vector2) -> void:
 				hud.toast("Dorthin kann kein Weg führen.")
 				return
 			var was_connected := world.connected.has(road_start)
-			world.build_road(path)
+			if world.build_road(path) > 0:
+				hud.toast("Bäume, Felsen und Felder auf dem Weg werden zuerst geräumt.")
 			if not was_connected and world.connected.has(c):
 				hud.toast("Verbunden! Der Bau beginnt.")
 				_cancel()

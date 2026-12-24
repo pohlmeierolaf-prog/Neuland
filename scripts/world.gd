@@ -92,6 +92,7 @@ func generate(seed_value: int) -> void:
 	soldiers = Data.START_SOLDIERS
 	troops.clear()
 	carriers.clear()
+	clearing.clear()
 	map_seed = seed_value
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -414,23 +415,54 @@ func place(type: String, c: Vector2i, instant := false, team := 0) -> int:
 
 
 func road_path(a: Vector2i, b: Vector2i, team := 0) -> Array[Vector2i]:
-	if not is_road(a) or not road_passable(b, team) or a == b:
+	if team == 0:
+		if not has_road_or_plan(a) or not road_plannable(b) or a == b:
+			return []
+	elif not is_road(a) or not road_passable(b, team) or a == b:
 		return []
 	var astar := _astar if team == 0 else _astar_enemy
 	if team == 0 and _astar_dirty or team == 1:
 		for y in H:
 			for x in W:
 				var c := Vector2i(x, y)
-				astar.set_point_solid(c, not road_passable(c, team))
+				if team == 0:
+					# Wege haben Vorrang: Bäume, Felsen, Felder werden später geräumt, kosten aber Umweg-Punkte
+					astar.set_point_solid(c, not road_plannable(c))
+					astar.set_point_weight_scale(c, 1.0 if road_passable(c) or is_road(c) else 3.0)
+				else:
+					astar.set_point_solid(c, not road_passable(c, team))
 		if team == 0:
 			_astar_dirty = false
 	return astar.get_id_path(a, b)
 
 
-func build_road(path: Array[Vector2i]) -> void:
+## Kachel, über die der Spieler einen Weg planen darf (Hindernisse werden geräumt).
+func road_plannable(c: Vector2i) -> bool:
+	if not inside(c):
+		return false
+	var i := idx(c)
+	return land[i] == 1 and (terrain[i] == Data.WIESE or terrain[i] == Data.SAND) and bmap[i] == -1
+
+
+func has_road_or_plan(c: Vector2i) -> bool:
+	return inside(c) and road[idx(c)] != 0
+
+
+## Legt den Weg an. Kacheln mit Baum, Fels oder Feld werden als „geplant“ (2) abgesteckt.
+## Gibt die Zahl der Kacheln zurück, die erst geräumt werden müssen.
+func build_road(path: Array[Vector2i]) -> int:
+	var planned := 0
 	for c in path:
-		road[idx(c)] = 1
+		var i := idx(c)
+		if road[i] == 1:
+			continue
+		if tree[i] != 0 or rock[i] != 0 or field[i] != 0:
+			road[i] = 2
+			planned += 1
+		else:
+			road[i] = 1
 	_changed()
+	return planned
 
 
 ## Reißt Gebäude oder Wegstück an der Kachel ab. Gibt eine Meldung zurück.
@@ -482,7 +514,7 @@ func remove_at(c: Vector2i, id := -1) -> String:
 		stock_changed.emit()
 		_changed()
 		return "%s abgerissen." % Data.BUILDINGS[b.type].name
-	if is_road(c):
+	if has_road_or_plan(c):
 		road[idx(c)] = 0
 		_changed()
 		return ""
@@ -622,6 +654,8 @@ func _dispatch() -> void:
 			b.sent[ware] = b.sent.get(ware, 0) + 1
 			stock[ware] -= 1
 			_spawn("traeger", path, ware, id)
+	if _dispatch_clearing():
+		waiting = true
 	if waiting:
 		# Siedlermangel: Betriebe warten, ein Arbeiter legt die Arbeit nieder und hilft beim Bau
 		_free_worker()
@@ -681,6 +715,47 @@ func _dispatch() -> void:
 			break
 
 
+const CLEAR_TIME := 4.0      # Sekunden, um eine Wegkachel freizuräumen
+const MAX_CLEARERS := 3
+var clearing := {}            # Kachel-Index -> true, solange ein Siedler unterwegs ist
+
+
+## Geplante Wegstücke: frei gewordene sofort zu Wegen machen, sonst Siedler zum Räumen schicken.
+## Gibt true zurück, wenn dafür Siedler fehlen.
+func _dispatch_clearing() -> bool:
+	var short := false
+	var changed := false
+	for i in W * H:
+		if road[i] != 2:
+			continue
+		if tree[i] == 0 and rock[i] == 0 and field[i] == 0:
+			road[i] = 1
+			changed = true
+			continue
+		if clearing.has(i) or clearing.size() >= MAX_CLEARERS:
+			continue
+		var c := Vector2i(i % W, i / W)
+		var path: Array[Vector2i] = []
+		for n in N8:
+			if is_road(c + n):
+				path = path_from_storage(c + n)
+				if not path.is_empty():
+					break
+		if path.is_empty():
+			continue  # noch nicht ans Wegenetz angeschlossen: erst das Nachbarstück räumen
+		if settlers <= 0:
+			short = true
+			continue
+		path.append(c)
+		clearing[i] = true
+		_spawn("roder", path, "", -1)
+		carriers[-1].tile = i
+		carriers[-1].t = 0.0
+	if changed:
+		_changed()
+	return short
+
+
 ## Holt einen Arbeiter aus dem entbehrlichsten Betrieb zurück ins Lager (mit seinem Werkzeug).
 func _free_worker() -> void:
 	for c in carriers:
@@ -738,6 +813,13 @@ func _move_carriers(delta: float) -> bool:
 			continue
 		# angekommen
 		var b: Dictionary = buildings.get(c.target, {})
+		if c.kind == "roder":
+			c.t += delta
+			if c.t < CLEAR_TIME and road[c.tile] == 2:
+				continue
+			_finish_clearing(c)
+			visual = true
+			continue
 		match c.kind:
 			"traeger":
 				if b.is_empty():
@@ -776,6 +858,26 @@ func _move_carriers(delta: float) -> bool:
 				carriers.erase(c)
 				stock_changed.emit()
 	return visual
+
+
+func _finish_clearing(c: Dictionary) -> void:
+	var i: int = c.tile
+	clearing.erase(i)
+	var ware := ""
+	if road[i] == 2:
+		if tree[i] >= 1 and tree[i] <= 4:
+			ware = "staemme"
+		elif rock[i] > 0:
+			ware = "stein"
+		tree[i] = 0
+		rock[i] = 0
+		field[i] = 0
+		grow.erase(i)
+		reserved.erase(Vector2i(i % W, i / W))
+		road[i] = 1
+		_changed()
+	var path: Array[Vector2i] = c.path
+	_turn_back(c, path.size() - 2, 1.0, ware)
 
 
 ## Lässt einen Träger umkehren; i/f beschreiben seine Lage zwischen path[i] und path[i+1].
@@ -886,7 +988,7 @@ func _recompute_land(conquered := -1) -> void:
 				message.emit("%s ist an den Feind gefallen." % Data.BUILDINGS[b.type].name)
 	# Wege in fremdem Land verschwinden
 	for i in W * H:
-		if road[i] == 1 and land[i] != 1 and bmap[i] == -1:
+		if road[i] != 0 and land[i] != 1 and bmap[i] == -1:
 			var keep := false
 			for id in buildings:
 				if idx(door(buildings[id].pos)) == i:
@@ -1062,7 +1164,7 @@ func _free_for_enemy(c: Vector2i) -> bool:
 		if not inside(t):
 			return false
 		var i := idx(t)
-		if terrain[i] != Data.WIESE or bmap[i] != -1 or road[i] == 1:
+		if terrain[i] != Data.WIESE or bmap[i] != -1 or road[i] != 0:
 			return false
 		tree[i] = 0
 		rock[i] = 0

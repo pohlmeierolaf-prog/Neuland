@@ -57,6 +57,22 @@ func _draw_roads() -> void:
 					if d.x != 0 and d.y != 0 and (w.is_road(c + Vector2i(d.x, 0)) or w.is_road(c + Vector2i(0, d.y))):
 						continue
 					draw_line(p, Iso.to_screen(Vector2(o)), col, width)
+	# Geplante Wegstücke (noch Baum, Fels oder Feld): gestrichelt mit Pflöcken
+	for y in World.H:
+		for x in World.W:
+			var c := Vector2i(x, y)
+			if w.road[w.idx(c)] != 2:
+				continue
+			var p := Iso.to_screen(Vector2(c))
+			for d in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 0), Vector2i(0, -1)]:
+				var o: Vector2i = c + d
+				if w.inside(o) and w.road[w.idx(o)] != 0:
+					var q := Iso.to_screen(Vector2(o))
+					for k in 3:
+						draw_line(p.lerp(q, k / 3.0 * 0.5), p.lerp(q, (k + 0.5) / 3.0 * 0.5), ROAD_LIGHT, 1.5)
+			draw_line(p + Vector2(-3, 1), p + Vector2(-3, -4), Color("6b4528"), 1.5)
+			draw_line(p + Vector2(3, 1), p + Vector2(3, -4), Color("6b4528"), 1.5)
+			draw_line(p + Vector2(-3, -4), p + Vector2(3, -4), Color("e8e0d0"), 1.0)
 
 
 func _draw_border() -> void:

@@ -80,3 +80,6 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
   Germanische Grafik: `Art.horse_gable` (automatisch bei Strohdach), `Art.palisade`, Langhaus-Wohnhaus, Fürstenhof als Burg.
 - Durchgangsregel (nur Spieler): `placement_error` → `_blocks_passage` verbietet Bauplätze, die freies Land in zwei
   große Teile zerschneiden (Ring-Abschnitte + Flutfüllung, Bäume/Felsen/Felder gelten als frei, Nischen < 8 Kacheln erlaubt).
+- Wege haben Vorrang: Spieler plant über Bäume/Felsen/Felder (`road_plannable`, A*-Gewicht 3); solche Kacheln `road = 2`
+  („geplant“, Pflöcke). `_dispatch_clearing()` schickt Siedler („roder“, max. 3, Vorrang wie Baustellen), die räumen
+  und Stämme/Stein heimbringen. `is_road` = nur 1; `has_road_or_plan` = 1 oder 2.
