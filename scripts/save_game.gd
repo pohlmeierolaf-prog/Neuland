@@ -72,7 +72,7 @@ static func to_dict(w: World, goal: int) -> Dictionary:
 	var grow := {}
 	for i in w.grow:
 		grow[str(i)] = w.grow[i]
-	var d := {"version": VERSION, "seed": w.map_seed, "time": w.time, "goal": goal,
+	var d := {"version": VERSION, "seed": w.map_seed, "time": w.time, "goal": goal, "difficulty": w.difficulty, "provoked": w.provoked,
 		"stock": stock, "settlers": settlers, "soldiers": soldiers, "knowledge": w.knowledge, "epoch": w.epoch,
 		"techs": w.techs.keys(), "hq": w.hq_id, "enemy_hq": w.enemy_hq, "buildings": list,
 		"tree": Marshalls.raw_to_base64(w.tree), "rock": Marshalls.raw_to_base64(w.rock),
@@ -264,6 +264,10 @@ static func from_dict(w: World, d: Dictionary) -> String:
 	w.knowledge = int(know_v)
 	w.time = float(time_v)
 	w.over = false
+	# Schwierigkeit (ältere Spielstände: gemütlich)
+	var diff = d.get("difficulty", "gemuetlich")
+	w.difficulty = diff if typeof(diff) == TYPE_STRING and Data.DIFFICULTIES.has(diff) else "gemuetlich"
+	w.provoked = d.get("provoked", false) == true
 	w.ai = null
 	if w.enemy_hq != -1 and not ai_vals.is_empty():
 		w.ai = Ai.new(w)

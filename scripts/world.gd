@@ -49,6 +49,8 @@ const MAX_ATTACKERS := 8
 var techs := {}        # erforschte Techniken
 var epoch := 0
 var knowledge := 0     # Wissen zum Erforschen
+var difficulty := "gemuetlich"  # Schlüssel in Data.DIFFICULTIES
+var provoked := false           # hat der Spieler schon angegriffen? (Gemütlich: erst dann greift der Gegner an)
 signal research_changed
 var carriers: Array[Dictionary] = []
 var _dispatch_timer := 0.0
@@ -93,6 +95,7 @@ func generate(seed_value: int) -> void:
 	troops.clear()
 	carriers.clear()
 	clearing.clear()
+	provoked = false
 	map_seed = seed_value
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -1341,6 +1344,8 @@ func _fight(b: Dictionary, delta: float) -> bool:
 		return true
 	var sa: float = t.str
 	var sd := strength(b.team)
+	if b.team == 0:
+		sd *= Data.DIFFICULTIES[difficulty].defense  # Heimvorteil je nach Schwierigkeit
 	if randf() < sa / (sa + sd):
 		if b.id == hq_id and b.team == 0:
 			soldiers -= 1
@@ -1398,6 +1403,9 @@ func attack(target: int) -> String:
 	var n := _gather_attackers(target, true, 0)
 	if n == 0:
 		return "Keine Soldaten in Reichweite. Baue Wachtürme näher heran."
+	if not provoked and Data.DIFFICULTIES[difficulty].get("peaceful", false):
+		message.emit("Der Gegner wird sich nun wehren und selbst angreifen.")
+	provoked = true
 	if Data.has_skill("met") and stock.get("met", 0) > 0:
 		stock.met -= 1  # ein Gelage vor dem Kampf
 		stock_changed.emit()

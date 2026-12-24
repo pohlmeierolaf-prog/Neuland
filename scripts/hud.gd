@@ -5,7 +5,7 @@ extends CanvasLayer
 signal tool_chosen(tool: String)      # "bauen", "weg", "abriss", "abbrechen"
 signal building_chosen(type: String)
 signal zoom_pressed(factor: float)
-signal start_chosen(resume: bool)
+signal start_chosen(resume: bool, difficulty: String)
 signal save_pressed
 signal speed_pressed
 
@@ -376,16 +376,24 @@ func show_start(has_save: bool) -> void:
 		go.pressed.connect(func() -> void:
 			_start_panel.queue_free()
 			dim.queue_free()
-			start_chosen.emit(true))
+			start_chosen.emit(true, ""))
 		hb.add_child(go)
-	var new := Button.new()
-	new.text = "Neues Spiel"
-	new.custom_minimum_size = Vector2(110, 28)
-	new.pressed.connect(func() -> void:
-		_start_panel.queue_free()
-		dim.queue_free()
-		start_chosen.emit(false))
-	hb.add_child(new)
+	var nl := Label.new()
+	nl.text = "Neues Spiel:"
+	nl.add_theme_color_override("font_color", Color("4a3018"))
+	hb.add_child(nl)
+	for key in Data.DIFFICULTY_ORDER:
+		var new := Button.new()
+		new.text = Data.DIFFICULTIES[key].name
+		new.tooltip_text = {"gemuetlich": "Gegner greift nie von sich aus an – erst nachdem du ihn angegriffen hast.",
+			"normal": "Angriffe ab 20 Minuten, Gegner hält Abstand.",
+			"hart": "Angriffe ab 15 Minuten, Gegner baut Türme in deine Richtung."}[key]
+		new.custom_minimum_size = Vector2(84, 28)
+		new.pressed.connect(func() -> void:
+			_start_panel.queue_free()
+			dim.queue_free()
+			start_chosen.emit(false, key))
+		hb.add_child(new)
 
 
 ## Wappen und Fähigkeiten des eigenen Volks (im Startbild ausführlich, im Forschungsfenster kurz).

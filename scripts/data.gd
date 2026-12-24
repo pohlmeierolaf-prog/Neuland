@@ -110,6 +110,21 @@ const PEOPLES := {
 		]},
 }
 const PLAYER_PEOPLE := "germanen"
+
+## Schwierigkeit des Computer-Gegners.
+## grace: Sekunden ohne Angriff · every: Sekunden zwischen Angriffen · army: Heer = base + Minuten / per_min
+## civil: Wirtschaftsgebäude je Turm · delay: erster Turm frühestens · need: Übermacht für Angriffe (×, +)
+## defense: Verteidigungsbonus für deine Soldaten · strength: Kampfkraft des Gegners mit Kriegskunst
+## toward: Türme gezielt in deine Richtung · peaceful: greift erst an, nachdem du angegriffen hast
+const DIFFICULTIES := {
+	"gemuetlich": {"name": "Gemütlich", "peaceful": true, "grace": 1200.0, "every": 240.0, "army_base": 6, "per_min": 4.0,
+		"civil": 6, "delay": 600.0, "need_f": 2.0, "need_add": 3, "defense": 1.3, "strength": 1.2, "toward": false},
+	"normal": {"name": "Normal", "grace": 1200.0, "every": 150.0, "army_base": 8, "per_min": 3.0,
+		"civil": 5, "delay": 360.0, "need_f": 1.5, "need_add": 2, "defense": 1.15, "strength": 1.35, "toward": false},
+	"hart": {"name": "Hart", "grace": 900.0, "every": 75.0, "army_base": 10, "per_min": 2.0,
+		"civil": 4, "delay": 300.0, "need_f": 1.0, "need_add": 2, "defense": 1.0, "strength": 1.5, "toward": true},
+}
+const DIFFICULTY_ORDER := ["gemuetlich", "normal", "hart"]
 const PALISADE_COST := {"staemme": 3, "stein": 1}
 
 

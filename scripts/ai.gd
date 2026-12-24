@@ -5,14 +5,10 @@ extends RefCounted
 
 const TEAM := 1
 const THINK := 5.0           # Sekunden zwischen Entscheidungen
-const GRACE := 1200.0        # Schonzeit: 20 Minuten ohne Angriff
-const ATTACK_EVERY := 90.0
 const PROD_SLOWNESS := 2.2   # Betriebe arbeiten langsamer als beim Spieler (dafür ohne Träger)
 const BUILD_SLOWNESS := 1.5
 const MAX_SITES := 2
 
-const TOWER_DELAY := 300.0    # erster Wachturm frühestens nach 5 Minuten
-const CIVIL_PER_TOWER := 4     # so viele Wirtschaftsgebäude je Turm
 const MAX_BUILDINGS := 45
 
 ## Wirtschaftsplan ohne Türme; Türme kommen über _want_military() dazu.
@@ -40,8 +36,13 @@ func _init(world: World) -> void:
 	w = world
 
 
+## Werte der gewählten Schwierigkeit.
+func cfg() -> Dictionary:
+	return Data.DIFFICULTIES[w.difficulty]
+
+
 func soldier_strength() -> float:
-	return 1.5 if techs.has("kriegskunst") else 1.0
+	return float(cfg().strength) if techs.has("kriegskunst") else 1.0
 
 
 func army() -> int:
@@ -80,8 +81,9 @@ func tick(delta: float) -> bool:
 		if _build_next():
 			visual = true
 	_attack_timer -= delta
-	if _attack_timer <= 0.0 and w.time > GRACE:
-		_attack_timer = ATTACK_EVERY
+	var peaceful: bool = cfg().get("peaceful", false) and not w.provoked
+	if _attack_timer <= 0.0 and w.time > cfg().grace and not peaceful:
+		_attack_timer = cfg().every
 		_attack()
 	return visual
 
@@ -128,8 +130,8 @@ func _produce(b: Dictionary, delta: float) -> void:
 		"wissen":
 			knowledge += 1.0
 		"soldat":
-			if army() >= 10 + int(w.time / 120.0):
-				return  # Heer wächst nur langsam (nach 30 Minuten höchstens 25 Mann)
+			if army() >= cfg().army_base + int(w.time / 60.0 / cfg().per_min):
+				return  # Heer wächst nur langsam
 			var hq := w.hq_of(TEAM)
 			if hq != -1:
 				w._troop("heim", w.door(b.pos), w.door(w.buildings[hq].pos), -1, TEAM)
@@ -185,8 +187,9 @@ func _build_next() -> bool:
 			civil += 1
 	if sites >= MAX_SITES or civil + military >= MAX_BUILDINGS:
 		return false
-	var want_mil := w.time >= TOWER_DELAY * (military + 1) * 0.5 + TOWER_DELAY * 0.5 \
-		and civil >= CIVIL_PER_TOWER * (military + 1)
+	var delay: float = cfg().delay
+	var want_mil := w.time >= delay * (military + 1) * 0.5 + delay * 0.5 \
+		and civil >= int(cfg().civil) * (military + 1)
 	if want_mil:
 		var tower := "festung" if techs.has("kriegskunst") and stock.get("eisen", 0) >= 2 and military % 3 == 2 \
 			else "wachturm"
@@ -211,7 +214,7 @@ func _build_next() -> bool:
 			return false  # zu wenig Material
 		# kein Platz: Land nötig – dann darf ein Turm vorgezogen werden
 		_plan_i += 1
-		if w.time >= TOWER_DELAY * 0.5 and military <= civil / 2:
+		if w.time >= delay * 0.5 and military <= civil / 2:
 			return _try_build("wachturm") == 1
 	return false
 
@@ -257,7 +260,12 @@ func _find_spot(type: String) -> Vector2i:
 			var dh := Vector2(c).distance_to(Vector2(hq.pos))
 			var score := dh
 			if military:
-				score = Vector2(c).distance_to(goal) - dh * 0.3
+				if cfg().toward:
+					score = Vector2(c).distance_to(goal) - dh * 0.3
+				else:
+					# in Ruhe ausbreiten: nah an der eigenen Burg, Abstand zu dir halten
+					var dp := Vector2(c).distance_to(goal)
+					score = -dh * 0.5 - dp * 0.7 + maxf(0.0, 22.0 - dp) * 2.0
 				if dh < 4.0:
 					continue
 			if score >= best_score:
@@ -276,7 +284,7 @@ func _attack() -> void:
 		if b.team != 0 or not b.done or w.capacity(b) == 0:
 			continue
 		var n := w._gather_attackers(id, false, TEAM)
-		var need := w.defenders(b) + 2
+		var need := int(ceil(w.defenders(b) * float(cfg().need_f))) + int(cfg().need_add)
 		if b.type == "burg":
 			need = w.defenders(b) * 2 + 3  # an die Burg nur mit großer Übermacht (ab 3 Verteidigern nie)
 		if n < need:

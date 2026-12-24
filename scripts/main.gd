@@ -85,7 +85,9 @@ func _new_seed() -> int:
 	return (randi() ^ int(Time.get_unix_time_from_system() * 1000.0)) % 1000000
 
 
-func _on_start(resume: bool) -> void:
+func _on_start(resume: bool, difficulty := "") -> void:
+	if difficulty != "":
+		world.difficulty = difficulty
 	if resume:
 		var err: String = SaveGame.load_into(world)
 		if err != "":
@@ -100,7 +102,8 @@ func _on_start(resume: bool) -> void:
 		var hq: Dictionary = world.buildings[world.hq_id]
 		cam.position = Iso.to_screen(Vector2(hq.pos))
 	else:
-		hud.toast("Willkommen in Neuland! Baue einen Holzfäller und verbinde ihn per Weg mit der Burg.")
+		hud.toast("Willkommen in Neuland (%s)! Baue einen Holzfäller und verbinde ihn per Weg mit der Burg."
+			% Data.DIFFICULTIES[world.difficulty].name)
 	ground.queue_redraw()
 	objects.redraw_all()
 	started = true

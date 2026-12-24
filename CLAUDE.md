@@ -89,3 +89,7 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
   2. Baustellen, Wege räumen (fehlen Siedler → `_free_worker`), 3. übriges Abholen (knappste zuerst), 4. Arbeiter/Rohstoffe.
 - Prüfen: Release-Web-Builds zeigen Skriptfehler nicht in der Konsole → zusätzlich `frame_bench`-artig die Hauptszene
   headless laufen lassen und auf „SCRIPT ERROR“ prüfen.
+- Schwierigkeit: `Data.DIFFICULTIES` (gemuetlich/normal/hart), `World.difficulty`, Auswahl im Startbild, gespeichert.
+  Gemütlich = `peaceful`: Gegner greift erst an, wenn `World.provoked` (Spieler hat angegriffen). `toward` nur bei Hart:
+  sonst baut die KI Türme weg vom Spieler. Spieler-Verteidiger bekommen `defense`-Bonus in `_fight`.
+- Sims: GDScript-Lambdas können äußere Zähler nicht ändern → Zähler in einem Dictionary führen.
