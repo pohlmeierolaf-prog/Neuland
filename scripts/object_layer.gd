@@ -59,8 +59,9 @@ func _process(delta: float) -> void:
 	for id in w.buildings:
 		var b: Dictionary = w.buildings[id]
 		var mat := 0
-		for m in b.arrived:
-			mat = mat * 7 + int(b.arrived[m])
+		var arrived: Dictionary = b.get("arrived", {})  # nur Baustellen haben das Feld
+		for m in arrived:
+			mat = mat * 7 + int(arrived[m])
 		var v: int = hash([id, b.type, b.team, b.level, b.done, int(b.progress * 20.0), b.out, mat])
 		var k: int = (b.pos.x + b.pos.y) / BAND
 		sig[k] = sig[k] * 31 + v

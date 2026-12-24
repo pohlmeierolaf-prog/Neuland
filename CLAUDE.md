@@ -85,3 +85,7 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
   und Stämme/Stein heimbringen. `is_road` = nur 1; `has_road_or_plan` = 1 oder 2.
 - Stein: `rock` = Vorrat 1..9 (Zeichengröße (v+2)/3); Steinbruch arbeitet ohne Felsen am Berghang weiter
   (`MOUNTAIN_SLOWER` 1,6), Stein geht also nie ganz aus.
+- Verteilung (`_dispatch`): 1. dringendes Abholen (Lager < Baustellenbedarf oder 0, knappste zuerst, `_pickup_jobs`),
+  2. Baustellen, Wege räumen (fehlen Siedler → `_free_worker`), 3. übriges Abholen (knappste zuerst), 4. Arbeiter/Rohstoffe.
+- Prüfen: Release-Web-Builds zeigen Skriptfehler nicht in der Konsole → zusätzlich `frame_bench`-artig die Hauptszene
+  headless laufen lassen und auf „SCRIPT ERROR“ prüfen.

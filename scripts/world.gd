@@ -629,11 +629,60 @@ func _site_need(b: Dictionary) -> String:
 	return ""
 
 
+## Abholaufträge, knappste Ware zuerst: [Vorrat minus Bedarf, Gebäude-ID, dringend].
+## Dringend = das Lager hat weniger, als die Baustellen noch brauchen, oder gar nichts davon.
+func _pickup_jobs() -> Array:
+	var demand := {}
+	var have := stock.duplicate()
+	for id in buildings:
+		var b: Dictionary = buildings[id]
+		if b.team == 0 and not b.done:
+			for w in b.need:
+				demand[w] = demand.get(w, 0) + b.need[w] - b.sent.get(w, 0)
+	for c in carriers:  # schon unterwegs ins Lager
+		if c.kind == "rueckweg" and c.ware != "":
+			have[c.ware] = have.get(c.ware, 0) + 1
+		elif c.kind == "abholer" and buildings.has(c.target):
+			var m: String = Data.BUILDINGS[buildings[c.target].type].get("makes", "")
+			have[m] = have.get(m, 0) + 1
+	var jobs := []
+	for id in buildings:
+		var b: Dictionary = buildings[id]
+		if b.team != 0 or not b.done or b.out - b.out_claimed <= 0 or not has_road_link(b):
+			continue
+		var w: String = Data.BUILDINGS[b.type].get("makes", "")
+		var h: int = have.get(w, 0)
+		var d: int = demand.get(w, 0)
+		jobs.append([h - d, id, h < d or h == 0])
+	jobs.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	return jobs
+
+
+## Schickt einen Abholer; false, wenn kein Weg vom Lager dorthin führt.
+func _send_pickup(id: int) -> bool:
+	var b: Dictionary = buildings[id]
+	var path := path_from_storage(door(b.pos))
+	if path.is_empty():
+		return false
+	b.out_claimed += 1
+	_spawn("abholer", path, "", id)
+	return true
+
+
 func _dispatch() -> void:
 	var ids := buildings.keys()
 	ids.sort()
-	# 1. Baustellen haben Vorrang
 	var waiting := false
+	var jobs := _pickup_jobs()
+	# 1. Knappe Waren abholen (z. B. Stein am Steinbruch, wenn das Lager leer ist)
+	for j in jobs:
+		if not j[2]:
+			continue
+		if settlers <= 0:
+			waiting = true
+			break
+		_send_pickup(j[1])
+	# 2. Baustellen
 	for id in ids:
 		var b: Dictionary = buildings[id]
 		if b.team != 0 or b.done or not has_road_link(b):
@@ -660,7 +709,13 @@ func _dispatch() -> void:
 		# Siedlermangel: Betriebe warten, ein Arbeiter legt die Arbeit nieder und hilft beim Bau
 		_free_worker()
 		return
-	# 2. Betriebe
+	# 3. Übrige Waren abholen, knappste zuerst
+	for j in jobs:
+		if settlers <= 0:
+			return
+		if not j[2]:
+			_send_pickup(j[1])
+	# 4. Betriebe: Arbeiter einstellen, Rohstoffe anliefern
 	for id in ids:
 		if settlers <= 0:
 			return
@@ -683,13 +738,6 @@ func _dispatch() -> void:
 			b.note = ""
 			_spawn("arbeiter", path, "werkzeug" if def.get("tool", false) else "", id)
 			continue
-		# fertige Waren abholen
-		if b.out - b.out_claimed > 0:
-			path = path_from_storage(door(b.pos))
-			if not path.is_empty():
-				b.out_claimed += 1
-				_spawn("abholer", path, "", id)
-				continue
 		# Rohstoffe anliefern (bis zu 2 je Sorte vorrätig)
 		if def.has("houses") and b.made >= Data.houses(b):
 			continue  # Wohnhaus ist voll
@@ -783,9 +831,9 @@ func _free_worker() -> void:
 	b.worker_sent = false
 	b.timer = 0.0
 	var job: String = Data.WORKER_NAMES.get(b.type, "Arbeiter")
-	b.note = "Der %s hilft beim Bauen (zu wenig Siedler)." % job
+	b.note = "Der %s hilft beim Bauen und Tragen (zu wenig Siedler)." % job
 	_spawn("rueckweg", path, "werkzeug" if def.get("tool", false) else "", -1, false)
-	message.emit("Zu wenig Siedler: Der %s legt die Arbeit nieder und hilft beim Bauen." % job)
+	message.emit("Zu wenig Siedler: Der %s legt die Arbeit nieder und hilft beim Bauen und Tragen." % job)
 
 
 func _spawn(kind: String, path: Array[Vector2i], ware: String, target: int, from_pool := true, slot := "") -> void:
