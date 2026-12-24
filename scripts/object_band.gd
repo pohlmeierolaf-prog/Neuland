@@ -26,7 +26,7 @@ func _draw() -> void:
 			elif w.tree[i] > 0:
 				Art.tree(self, p, w.tree[i], h)
 			elif w.rock[i] > 0:
-				Art.rock(self, p, w.rock[i], h)
+				Art.rock(self, p, (w.rock[i] + 2) / 3, h)
 			elif w.field[i] > 0:
 				Art.field(self, p, w.field[i])
 			var id: int = w.bmap[i]

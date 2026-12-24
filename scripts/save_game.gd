@@ -145,7 +145,7 @@ static func from_dict(w: World, d: Dictionary) -> String:
 	var stock_v = _wares(d.get("stock"), Data.WARE_ORDER)
 	var techs_v = _techs(d.get("techs"))
 	var tree_v = _bytes(d.get("tree"), 5)
-	var rock_v = _bytes(d.get("rock"), 3)
+	var rock_v = _bytes(d.get("rock"), 9)
 	var field_v = _bytes(d.get("field"), 4)
 	var road_v = _bytes(d.get("road"), 2)
 	for v in [seed_v, time_v, goal_v, settlers_v, soldiers_v, know_v, epoch_v, stock_v, techs_v, tree_v, rock_v,

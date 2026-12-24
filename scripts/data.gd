@@ -40,7 +40,7 @@ const BUILDINGS := {
 		"info": "Pflanzt Setzlinge, die zu Bäumen wachsen."},
 	"steinbruch": {"name": "Steinbruch", "size": 1, "cost": {"bretter": 2}, "time": 15.0,
 		"worker": true, "tool": true, "gather": "rock", "radius": 6, "makes": "stein", "work": 5.0,
-		"info": "Schlägt Stein aus Felsen in der Nähe."},
+		"info": "Schlägt Stein aus Felsen. Sind keine mehr da, arbeitet er (langsamer) am Berghang – dort geht der Stein nie aus."},
 	"fischer": {"name": "Fischer", "size": 1, "cost": {"bretter": 2}, "time": 15.0, "water": true,
 		"worker": true, "tool": true, "gather": "fish", "radius": 5, "makes": "fisch", "work": 6.0,
 		"info": "Angelt am Ufer. Muss nah am Wasser stehen."},

@@ -15,7 +15,7 @@ const NONE := Vector2i(-1, -1)
 
 var terrain := PackedByteArray()
 var tree := PackedByteArray()   # 0 = kein Baum, sonst Baumart 1..4
-var rock := PackedByteArray()   # 0 = kein Fels, sonst Größe 1..3
+var rock := PackedByteArray()   # 0 = kein Fels, sonst Steinvorrat 1..9 (Größe = (Vorrat + 2) / 3)
 var road := PackedByteArray()
 var field := PackedByteArray()  # Acker: 0 = keiner, 1..3 wächst, 4 = reif
 var grow := {}                  # Kachelindex -> Sekunden bis zur nächsten Wachstumsstufe
@@ -126,7 +126,7 @@ func generate(seed_value: int) -> void:
 			if terrain[i] != Data.WIESE or tree[i] != 0:
 				continue
 			if (_near(c, Data.BERG, 1) and rng.randf() < 0.35) or rng.randf() < 0.008:
-				rock[i] = rng.randi_range(1, 3)
+				rock[i] = rng.randi_range(3, 9)
 	_place_start(rng)
 	for a in [_astar, _astar_enemy]:
 		a.region = Rect2i(0, 0, W, H)
@@ -189,15 +189,15 @@ func _place_start(rng: RandomNumberGenerator) -> void:
 				trees += int(tree[idx(o)] > 0)
 				rocks += int(rock[idx(o)] > 0)
 	var tries := 0
-	while (trees < 25 or rocks < 6) and tries < 2000:
+	while (trees < 25 or rocks < 8) and tries < 2000:
 		tries += 1
 		var a := rng.randf() * TAU
 		var r := rng.randf_range(4.5, 8.5)
 		var o := best + Vector2i(roundi(cos(a) * r), roundi(sin(a) * r))
 		if not inside(o) or terrain[idx(o)] != Data.WIESE or tree[idx(o)] or rock[idx(o)]:
 			continue
-		if rocks < 6:
-			rock[idx(o)] = rng.randi_range(2, 3)
+		if rocks < 8:
+			rock[idx(o)] = rng.randi_range(6, 9)
 			rocks += 1
 		else:
 			tree[idx(o)] = rng.randi_range(1, 4)

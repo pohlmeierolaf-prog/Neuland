@@ -83,3 +83,5 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
 - Wege haben Vorrang: Spieler plant über Bäume/Felsen/Felder (`road_plannable`, A*-Gewicht 3); solche Kacheln `road = 2`
   („geplant“, Pflöcke). `_dispatch_clearing()` schickt Siedler („roder“, max. 3, Vorrang wie Baustellen), die räumen
   und Stämme/Stein heimbringen. `is_road` = nur 1; `has_road_or_plan` = 1 oder 2.
+- Stein: `rock` = Vorrat 1..9 (Zeichengröße (v+2)/3); Steinbruch arbeitet ohne Felsen am Berghang weiter
+  (`MOUNTAIN_SLOWER` 1,6), Stein geht also nie ganz aus.

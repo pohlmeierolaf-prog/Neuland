@@ -7,6 +7,7 @@ const WALK := 1.4         # Kacheln pro Sekunde abseits der Wege
 const MAX_OUT := 4        # so viele fertige Waren dürfen an der Fahne warten
 const TREE_GROW := 45.0   # Setzling -> Baum
 const FIELD_STEP := 12.0  # Feld wächst eine Stufe
+const MOUNTAIN_SLOWER := 1.6  # Steinbruch am Berg statt an Felsen
 
 
 static func tick(w: World, b: Dictionary, delta: float) -> bool:
@@ -113,7 +114,10 @@ static func _gather(w: World, b: Dictionary, def: Dictionary, delta: float) -> b
 				b.timer = 0.0
 		"arbeiten":
 			b.timer += delta * w.work_speed(b)
-			if b.timer >= def.work:
+			var need: float = def.work
+			if def.gather == "rock" and w.rock[w.idx(b.wtarget)] == 0:
+				need *= MOUNTAIN_SLOWER  # Stein direkt aus dem Berg schlagen dauert länger
+			if b.timer >= need:
 				b.carry = _finish_work(w, def.gather, b.wtarget)
 				w.reserved.erase(b.wtarget)
 				b.state = "zurueck"
@@ -147,6 +151,8 @@ static func _find_target(w: World, b: Dictionary, def: Dictionary) -> Vector2i:
 	var best_d := 1e9
 	var free_field := World.NONE
 	var free_d := 1e9
+	var hill := World.NONE  # Platz am Berghang: Stein geht dort nie aus
+	var hill_d := 1e9
 	for dy in range(-r, r + 1):
 		for dx in range(-r, r + 1):
 			var c := center + Vector2i(dx, dy)
@@ -162,6 +168,10 @@ static func _find_target(w: World, b: Dictionary, def: Dictionary) -> Vector2i:
 					ok = w.tree[i] >= 1 and w.tree[i] <= 4
 				"rock":
 					ok = w.rock[i] > 0
+					if not ok and d < hill_d and w.terrain[i] != Data.BERG and w.terrain[i] != Data.WASSER \
+							and w.bmap[i] == -1 and w._near(c, Data.BERG, 1):
+						hill_d = d
+						hill = c
 				"fish":
 					ok = w.terrain[i] != Data.WASSER and w.terrain[i] != Data.BERG and w.bmap[i] == -1 \
 						and w._near(c, Data.WASSER, 1)
@@ -177,8 +187,10 @@ static func _find_target(w: World, b: Dictionary, def: Dictionary) -> Vector2i:
 				best = c
 	if best == World.NONE and kind == "field":
 		best = free_field
+	if best == World.NONE and kind == "rock":
+		best = hill
 	if best == World.NONE:
-		b.note = {"tree": "Keine Bäume in der Nähe.", "rock": "Keine Felsen mehr in der Nähe.",
+		b.note = {"tree": "Keine Bäume in der Nähe.", "rock": "Keine Felsen und kein Berg in der Nähe.",
 			"fish": "Kein Ufer in der Nähe.", "plant": "Kein Platz zum Pflanzen.",
 			"field": "Kein Platz für Felder."}[kind]
 	return best
@@ -203,6 +215,8 @@ static func _finish_work(w: World, kind: String, c: Vector2i) -> String:
 			if w.rock[i] > 0:
 				w.rock[i] -= 1
 				w._astar_dirty = true
+				return "stein"
+			if w._near(c, Data.BERG, 1):
 				return "stein"
 		"fish":
 			return "fisch"

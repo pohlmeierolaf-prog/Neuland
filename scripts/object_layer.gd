@@ -51,7 +51,7 @@ func _process(delta: float) -> void:
 	for y in World.H:
 		for x in World.W:
 			var i := y * World.W + x
-			var v: int = w.tree[i] | (w.rock[i] << 3) | (w.field[i] << 6)
+			var v: int = w.tree[i] | (w.rock[i] << 3) | (w.field[i] << 7)
 			if v != 0:
 				var k := (x + y) / BAND
 				sig[k] = sig[k] * 31 + v * 4099 + i
