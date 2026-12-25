@@ -101,3 +101,4 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
 - Handy: `head_include` in export_presets.cfg verhindert Seiten-Zoom (iOS ignoriert user-scalable=no → gesturestart
   abfangen), Doppeltipp-Zoom, Überscrollen/Neuladen und stößt nach Drehen/Vollbild verzögerte resize-Events an.
   Hochformat → `RotateHint` in hud.gd, Spiel pausiert (`hud.is_portrait()`). Test: mobile.js (Playwright-Geräte).
+- Infofenster: feste Breite `INFO_W`, `_fit_info()` begrenzt die Höhe auf den Platz unter der Zielzeile, Inhalt in ScrollContainer. Test: `#demo-info` (Kaserne ausgewählt), info.js.

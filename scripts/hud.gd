@@ -37,6 +37,9 @@ var _build_panel: PanelContainer
 var _mode_label: Label
 var _mode_panel: PanelContainer
 var _info_panel: PanelContainer
+var _info_scroll: ScrollContainer
+var _info_vb: VBoxContainer
+const INFO_W := 176.0
 var _info_label: Label
 var _toast: Label
 var _toast_time := 0.0
@@ -257,17 +260,19 @@ func _build_mode_bar() -> void:
 
 func _build_info() -> void:
 	_info_panel = PanelContainer.new()
-	_info_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_info_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_info_panel.position += Vector2(4, -4)
-	_info_panel.custom_minimum_size = Vector2(150, 0)
 	_info_panel.visible = false
 	root.add_child(_info_panel)
+	# scrollbar, damit lange Texte auch auf flachen Handy-Bildschirmen ganz lesbar sind
+	_info_scroll = ScrollContainer.new()
+	_info_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_info_panel.add_child(_info_scroll)
 	var vb := VBoxContainer.new()
-	_info_panel.add_child(vb)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_info_vb = vb
+	_info_scroll.add_child(vb)
 	_info_label = Label.new()
 	_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	_info_label.custom_minimum_size = Vector2(160, 0)
+	_info_label.custom_minimum_size = Vector2(INFO_W - 16, 0)
 	vb.add_child(_info_label)
 	_garrison_row = HBoxContainer.new()
 	vb.add_child(_garrison_row)
@@ -291,7 +296,9 @@ func _build_info() -> void:
 	vb.add_child(_train_row)
 	for u in Data.UNIT_ORDER:
 		var tb := Button.new()
-		tb.text = Data.UNITS[u].name
+		tb.text = {"krieger": "Speer", "bogen": "Bogen", "schwert": "Schwert"}[u]
+		tb.tooltip_text = Data.UNITS[u].name
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.toggle_mode = true
 		tb.pressed.connect(func() -> void:
 			toast(world.set_train(_info_id, u))
@@ -299,9 +306,11 @@ func _build_info() -> void:
 		_train_row.add_child(tb)
 		_train_btns[u] = tb
 	_upgrade_btn = Button.new()
+	_upgrade_btn.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_upgrade_btn.pressed.connect(func() -> void: toast(world.upgrade(_info_id)))
 	vb.add_child(_upgrade_btn)
 	_attack_btn = Button.new()
+	_attack_btn.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_attack_btn.pressed.connect(func() -> void: toast(world.attack(_info_id)))
 	vb.add_child(_attack_btn)
 
@@ -626,6 +635,21 @@ func set_mode_text(text: String) -> void:
 	_mode_panel.reset_size()
 
 
+## Infofenster links unten einpassen: feste Breite, höchstens so hoch wie Platz unter der Zielzeile ist.
+func _fit_info() -> void:
+	_info_panel.visible = true
+	var vs := root.size
+	var top := 52.0  # unter Vorratsleiste und Ziel
+	var content := _info_vb.get_combined_minimum_size().y
+	var max_h := maxf(80.0, vs.y - top - 4.0)
+	var pad := _info_panel.get_theme_stylebox("panel").get_minimum_size()
+	var h := minf(content + pad.y, max_h)
+	_info_scroll.custom_minimum_size = Vector2(INFO_W, h - pad.y)
+	_info_panel.size = Vector2(INFO_W + pad.x + (8.0 if content + pad.y > max_h else 0.0), h)
+	_info_panel.reset_size()
+	_info_panel.position = Vector2(4, vs.y - _info_panel.size.y - 4)
+
+
 func _reshow() -> void:
 	show_info(world.buildings.get(_info_id, {}))
 
@@ -657,8 +681,7 @@ func show_info(b: Dictionary) -> void:
 		_attack_btn.visible = true
 		_attack_btn.text = "Angreifen (%d Soldaten bereit)" % n if n > 0 else "Keine Soldaten in Reichweite"
 		_attack_btn.disabled = n == 0
-		_info_panel.visible = true
-		_info_panel.reset_size()
+		_fit_info()
 		return
 	if b.done:
 		status = _done_status(b, def)
@@ -690,8 +713,7 @@ func show_info(b: Dictionary) -> void:
 			parts.append("%d %s" % [up.cost[w], Data.WARE_NAMES[w]])
 		_upgrade_btn.text = "Ausbau %s (%s)" % [Data.level_name(b.type, b.level + 1, true), ", ".join(parts)]
 		_upgrade_btn.disabled = world.upgrade_error(b) != ""
-	_info_panel.visible = true
-	_info_panel.reset_size()
+	_fit_info()
 
 
 func _done_status(b: Dictionary, def: Dictionary) -> String:

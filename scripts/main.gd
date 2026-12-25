@@ -44,7 +44,7 @@ func _ready() -> void:
 		g.page = maxi(0, int(hash_s.substr(8)) - 1)  # #galerie, #galerie2, #galerie3
 		add_child(g)
 		return
-	var demo := hash_s == "#demo"
+	var demo := hash_s.begins_with("#demo")  # #demo, #demo-info (Test: Kaserne ausgewählt)
 	world.generate(20261218 if demo else _new_seed())
 	for layer in [ground, objects, units, overlay]:
 		layer.world = world
@@ -75,6 +75,18 @@ func _ready() -> void:
 		for k in 3000:
 			world.update(0.1)
 		started = true
+		if hash_s == "#demo-info":
+			world.techs["befestigung"] = true
+			var h: Vector2i = world.buildings[world.hq_id].pos
+			var bc := World.NONE
+			for y in World.H:
+				for x in World.W:
+					var c := Vector2i(x, y)
+					if world.placement_error("kaserne", c) == "" and (bc == World.NONE
+							or Vector2(c).distance_to(Vector2(h)) < Vector2(bc).distance_to(Vector2(h))):
+						bc = c
+			selected = world.place("kaserne", bc, true)
+			world.buildings[selected].level = 2
 	else:
 		hud.show_start(SaveGame.exists())
 
