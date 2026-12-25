@@ -1426,10 +1426,19 @@ func _military(delta: float) -> bool:
 		if b.team != 0 or not b.done or id == hq_id or capacity(b) == 0 or not b.queue.is_empty():
 			continue
 		var want := wanted(b)
-		if b.soldiers + b.sold_sent < want and hq.soldiers > 0:
-			var u := take_unit(hq, ["krieger", "schwert", "bogen"])
-			b.sold_sent += 1
-			_troop("besetzen", hq_door, door(b.pos), id, 0, u)
+		if b.soldiers + b.sold_sent < want:
+			# Quelle: die Burg; ist sie leer, das nächste Heerlager (nicht für andere Heerlager).
+			# Leere Türme/Festungen holen sich ihren ersten Mann immer vom nächsten Heerlager, falls näher.
+			var src := hq if hq.soldiers > 0 else {}
+			if b.type != "heerlager" and (src.is_empty() or b.soldiers + b.sold_sent == 0):
+				var camp := _nearest_camp(b)
+				if not camp.is_empty() and (src.is_empty()
+						or Vector2(camp.pos).distance_to(Vector2(b.pos)) < Vector2(hq.pos).distance_to(Vector2(b.pos))):
+					src = camp
+			if not src.is_empty():
+				var u := take_unit(src, ["krieger", "schwert", "bogen"])
+				b.sold_sent += 1
+				_troop("besetzen", door(src.pos), door(b.pos), id, 0, u)
 		elif b.soldiers > want:
 			var u := take_unit(b, ["bogen", "krieger", "schwert"])
 			_troop("heim", door(b.pos), hq_door, -1, 0, u)
@@ -1488,6 +1497,21 @@ func _military(delta: float) -> bool:
 			if _fight(buildings[id], delta):
 				visual = true
 	return visual
+
+
+## Nächstes eigenes Heerlager mit Soldaten (das nicht selbst gerade kämpft).
+func _nearest_camp(b: Dictionary) -> Dictionary:
+	var best := {}
+	var bd := 1e9
+	for id in buildings:
+		var o: Dictionary = buildings[id]
+		if o.type != "heerlager" or o.team != b.team or not o.done or o.soldiers <= 0 or not o.queue.is_empty():
+			continue
+		var d := Vector2(o.pos).distance_to(Vector2(b.pos))
+		if d < bd:
+			bd = d
+			best = o
+	return best
 
 
 ## Ein eigenes Gebäude wird angegriffen: Soldaten aus nahen Gebäuden eilen zu Hilfe

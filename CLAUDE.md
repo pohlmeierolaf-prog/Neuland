@@ -109,3 +109,4 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
   `_collect_jobs()` bewertet alle Aufgaben (PRIO_* × Knappheit), `_dispatch` arbeitet sie absteigend ab. Wartet eine
   Aufgabe ≥ `URGENT`, zieht `_free_worker` den Arbeiter mit dem kleinsten `_worker_value` ab (Abkühlzeit 60 s).
   HUD: Vorrat mit Knappheit ≥ 2 rot. Sims: bottle_sim.gd (viel Holz/0 Stein), pop_sim.gd.
+- Besetzen: Quelle ist die Burg; ist sie leer (oder der Turm ganz leer und ein Heerlager näher), `_nearest_camp()`. Heerlager selbst füllt nur die Burg auf. Sim: camp_sim.gd.
