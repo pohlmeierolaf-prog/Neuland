@@ -357,12 +357,17 @@ func _tap(pos: Vector2) -> void:
 			else:
 				_start_road(c)
 		Mode.DEMOLISH:
-			var id := _pick_building(pos)
+			# Boden zuerst: Gebäude/Baustelle auf dem Feld, dann Tür oder Weg; nur sonst das aufragende Bild
+			var id := world.building_at(c)
+			if id == -1 and world.door_owner(c) == -1 and (not world.inside(c) or world.road[world.idx(c)] == 0):
+				id = _pick_building(pos)
 			hud.toast(world.remove_at(c, id))
 		Mode.NONE:
-			selected = _pick_building(pos)
-			if selected == -1 and world.building_at(c) != -1:
-				selected = world.building_at(c)
+			# zuerst das Gebäude, auf dessen Boden getippt wurde (auch Baustellen);
+			# nur sonst das Gebäude, dessen Bild (Dach, Turm) an dieser Stelle aufragt
+			selected = world.building_at(c)
+			if selected == -1:
+				selected = _pick_building(pos)
 			hud.show_info(world.buildings.get(selected, {}))
 
 
