@@ -138,7 +138,7 @@ func _check_goal(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if not started:
+	if not started or hud.is_portrait():
 		return
 	_check_goal(delta)
 	_save_timer += delta

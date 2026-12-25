@@ -98,3 +98,6 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
   `want` = Soll-Besatzung (− / + im Infofenster), Heerlager (8 Plätze, kein Land) zum freien Platzieren.
   Angriff auf eigenes Gebäude → `_call_help` (Nahkämpfer aus ≤ 9 Feldern, Burg zuletzt), `_archers` schießen aus ≤ 6 Feldern.
   Kaserne: `train` wählt die Art, `input_slots(b)` fordert nur die passende Waffe an. Sims: def_sim.gd, mil_sim.gd.
+- Handy: `head_include` in export_presets.cfg verhindert Seiten-Zoom (iOS ignoriert user-scalable=no → gesturestart
+  abfangen), Doppeltipp-Zoom, Überscrollen/Neuladen und stößt nach Drehen/Vollbild verzögerte resize-Events an.
+  Hochformat → `RotateHint` in hud.gd, Spiel pausiert (`hud.is_portrait()`). Test: mobile.js (Playwright-Geräte).

@@ -86,6 +86,7 @@ func _ready() -> void:
 	_build_mode_bar()
 	_build_info()
 	_build_research()
+	_build_rotate_hint()
 	world.research_changed.connect(_on_research_changed)
 	world.game_ended.connect(_on_game_ended)
 	_toast = Label.new()
@@ -303,6 +304,55 @@ func _build_info() -> void:
 	_attack_btn = Button.new()
 	_attack_btn.pressed.connect(func() -> void: toast(world.attack(_info_id)))
 	vb.add_child(_attack_btn)
+
+
+## Hochformat auf dem Handy: Hinweis zum Drehen, Spiel pausiert solange.
+var rotate_hint: Control
+
+
+func _build_rotate_hint() -> void:
+	rotate_hint = RotateHint.new()
+	rotate_hint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rotate_hint.mouse_filter = Control.MOUSE_FILTER_STOP
+	rotate_hint.visible = false
+	add_child(rotate_hint)  # über allem anderen
+	get_viewport().size_changed.connect(_check_orientation)
+	_check_orientation()
+
+
+func _check_orientation() -> void:
+	var s := get_viewport().get_visible_rect().size
+	rotate_hint.visible = s.y > s.x * 1.05
+	rotate_hint.queue_redraw()
+
+
+func is_portrait() -> bool:
+	return rotate_hint != null and rotate_hint.visible
+
+
+class RotateHint extends Control:
+	func _draw() -> void:
+		var s := size
+		draw_rect(Rect2(Vector2.ZERO, s), Color(0.10, 0.08, 0.05, 0.92))
+		var c := s * 0.5 + Vector2(0, -60)
+		var t := Time.get_ticks_msec() / 1000.0
+		var ang := -PI * 0.5 * clampf(fmod(t, 2.4) - 0.6, 0.0, 1.0)  # Handy kippt in die Waagerechte
+		draw_set_transform(c, ang)
+		draw_rect(Rect2(-38, -66, 76, 132), Color("e8d8b0"))
+		draw_rect(Rect2(-32, -56, 64, 104), Color("2f6fd0"))
+		draw_rect(Rect2(-38, -66, 76, 132), Color("4a3018"), false, 3.0)
+		draw_circle(Vector2(0, 57), 4, Color("4a3018"))
+		draw_set_transform(Vector2.ZERO)
+		var f := get_theme_default_font()
+		var lines := ["Bitte das Handy quer halten", "Neuland wird im Querformat gespielt.", "Das Spiel ist so lange angehalten."]
+		for i in lines.size():
+			var fs := 44 if i == 0 else 30
+			draw_string(f, Vector2(0, c.y + 150 + i * 56), lines[i], HORIZONTAL_ALIGNMENT_CENTER, s.x, fs,
+				Color("f0e0b8") if i == 0 else Color("c8b890"))
+
+	func _process(_d: float) -> void:
+		if visible:
+			queue_redraw()
 
 
 func _build_research() -> void:
