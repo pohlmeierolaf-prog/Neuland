@@ -82,8 +82,11 @@ static func _process(w: World, b: Dictionary, def: Dictionary, delta: float) -> 
 			b.note = "Wartet auf %s." % Data.WARE_NAMES[k]
 			return false
 	if def.makes == "soldat":
-		if w.settlers <= 0:
-			b.note = "Kein freier Siedler zum Ausbilden."
+		if b.get("train", "krieger") == "aus":
+			b.note = "Ausbildung ist ausgeschaltet."
+			return false
+		if w.settler_shortage or w.settlers < World.KASERNE_RESERVE:
+			b.note = "Wartet: Siedler werden zum Bauen und Tragen gebraucht (bildet erst ab %d freien aus)." % World.KASERNE_RESERVE
 			return false
 		w.settlers -= 1
 		b.training = b.get("train", "krieger")

@@ -294,10 +294,10 @@ func _build_info() -> void:
 	_garrison_row.add_child(plus)
 	_train_row = HBoxContainer.new()
 	vb.add_child(_train_row)
-	for u in Data.UNIT_ORDER:
+	for u in Data.UNIT_ORDER + ["aus"]:
 		var tb := Button.new()
-		tb.text = {"krieger": "Speer", "bogen": "Bogen", "schwert": "Schwert"}[u]
-		tb.tooltip_text = Data.UNITS[u].name
+		tb.text = {"krieger": "Speer", "bogen": "Bogen", "schwert": "Schwert", "aus": "Aus"}[u]
+		tb.tooltip_text = Data.UNITS[u].name if u != "aus" else "Keine Soldaten ausbilden"
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.toggle_mode = true
 		tb.pressed.connect(func() -> void:
@@ -669,7 +669,7 @@ func show_info(b: Dictionary) -> void:
 	_train_row.visible = b.team == 0 and b.done and def.get("makes", "") == "soldat"
 	for u in _train_btns:
 		_train_btns[u].button_pressed = b.get("train", "krieger") == u
-		_train_btns[u].disabled = not world.unit_allowed(u)
+		_train_btns[u].disabled = u != "aus" and not world.unit_allowed(u)
 	if b.team != 0:
 		_upgrade_btn.visible = false
 		var n := world.attackers_for(b.id)

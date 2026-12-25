@@ -173,7 +173,7 @@ static func from_dict(w: World, d: Dictionary) -> String:
 		var units = _wares(e.get("units", {}), Data.UNIT_ORDER)
 		var want = _num(e, "want", -1, 100) if e.has("want") else -1
 		var train = e.get("train", "krieger")
-		if units == null or want == null or typeof(train) != TYPE_STRING or not Data.UNITS.has(train):
+		if units == null or want == null or typeof(train) != TYPE_STRING or not (Data.UNITS.has(train) or train == "aus"):
 			return "Spielstand ist beschädigt (Truppen)."
 		var usum := 0
 		for u in units:

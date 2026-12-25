@@ -38,6 +38,8 @@ var time := 0.0
 signal game_ended(won: bool)
 var _astar_dirty := true
 var settlers := 0
+var settler_shortage := false   # Baustellen/Wohnhäuser warten auf Siedler (Kaserne bildet dann nicht aus)
+const KASERNE_RESERVE := 3      # so viele freie Siedler lässt die Kaserne mindestens übrig
 ## Freie Soldaten = Besatzung der eigenen Burg (nur lesen; ändern über add_unit/take_unit).
 var soldiers: int:
 	get:
@@ -740,6 +742,7 @@ func _dispatch() -> void:
 			_spawn("traeger", path, ware, id)
 	if _dispatch_clearing():
 		waiting = true
+	settler_shortage = waiting
 	if waiting:
 		# Siedlermangel: Betriebe warten, ein Arbeiter legt die Arbeit nieder und hilft beim Bau
 		_free_worker()
@@ -1282,8 +1285,11 @@ func change_want(id: int, d: int) -> void:
 
 func set_train(id: int, unit: String) -> String:
 	var b: Dictionary = buildings.get(id, {})
-	if b.is_empty() or b.team != 0 or not Data.UNITS.has(unit):
+	if b.is_empty() or b.team != 0 or not (Data.UNITS.has(unit) or unit == "aus"):
 		return ""
+	if unit == "aus":
+		b.train = "aus"
+		return "Die Kaserne bildet vorerst niemanden aus."
 	if not unit_allowed(unit):
 		return "Erst erforschen: %s." % Data.TECHS[Data.UNITS[unit].tech].name
 	b.train = unit
@@ -1305,7 +1311,8 @@ func units_text(b: Dictionary) -> String:
 func input_slots(b: Dictionary) -> Array:
 	var def: Dictionary = Data.BUILDINGS[b.type]
 	if def.get("makes", "") == "soldat":
-		return [Data.UNITS[b.get("train", "krieger")].weapon]
+		var t: String = b.get("train", "krieger")
+		return [] if t == "aus" else [Data.UNITS[t].weapon]
 	return def.get("inputs", {}).keys()
 
 
