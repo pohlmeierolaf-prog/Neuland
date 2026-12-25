@@ -134,7 +134,14 @@ func _produce(b: Dictionary, delta: float) -> void:
 				return  # Heer wächst nur langsam
 			var hq := w.hq_of(TEAM)
 			if hq != -1:
-				w._troop("heim", w.door(b.pos), w.door(w.buildings[hq].pos), -1, TEAM)
+				# Mischheer je nach Forschung
+				var u := "krieger"
+				var r := randf()
+				if techs.has("kriegskunst") and r < 0.35:
+					u = "schwert"
+				elif techs.has("befestigung") and r > 0.75:
+					u = "bogen"
+				w._troop("heim", w.door(b.pos), w.door(w.buildings[hq].pos), -1, TEAM, u)
 		_:
 			stock[def.makes] = stock.get(def.makes, 0) + 1
 
@@ -149,9 +156,9 @@ func _occupy() -> void:
 		if hq.soldiers <= 2:
 			return
 		if b.soldiers + b.sold_sent < w.capacity(b):
-			hq.soldiers -= 1
+			var u := w.take_unit(hq, ["krieger", "bogen", "schwert"])
 			b.sold_sent += 1
-			w._troop("besetzen", w.door(hq.pos), w.door(b.pos), id, TEAM)
+			w._troop("besetzen", w.door(hq.pos), w.door(b.pos), id, TEAM, u)
 
 
 func _research() -> void:

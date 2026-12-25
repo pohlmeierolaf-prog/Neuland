@@ -20,7 +20,8 @@ static var xf := Transform2D.IDENTITY
 const SIGNS := {"holzfaeller": "axt", "foerster": "setzling", "steinbruch": "spitzhacke", "fischer": "fisch",
 	"bauernhof": "getreide", "saegewerk": "bretter", "muehle": "mehl", "baeckerei": "brot",
 	"werkzeugmacher": "werkzeug", "gelehrtenhaus": "wissen", "erzmine": "erz", "kohlemine": "kohle",
-	"schmelze": "eisen", "kaserne": "soldat", "waffenschmied": "waffe", "methalle": "met"}
+	"schmelze": "eisen", "kaserne": "soldat", "waffenschmied": "waffe", "methalle": "met",
+	"bogner": "bogen", "schwertschmiede": "schwert"}
 
 
 ## Vieleck nur zeichnen, wenn es gültig ist (fängt entartete Formen ab).
@@ -459,6 +460,34 @@ static func _building(ci: CanvasItem, type: String, p: Vector2, progress: float,
 			ci.draw_rect(Rect2(c + Vector2(-12, 4), Vector2(3, 3)), Color("4a4e52"))
 			ci.draw_line(c + Vector2(10, 6), c + Vector2(12, -10), WOOD, 1.0)
 			fill(ci, PackedVector2Array([c + Vector2(12, -10), c + Vector2(13.5, -13), c + Vector2(13, -9)]), Color("c0c4c8"))
+		"bogner":
+			shadow(ci, c, 12)
+			house(ci, c, 10, 8, 7, Color("b89060"), THATCH)
+			# Bogen und Pfeilbündel an der Wand
+			ci.draw_arc(c + Vector2(-13, 0), 4.0, -PI * 0.5, PI * 0.5, 8, Color("6a4020"), 1.2)
+			ci.draw_line(c + Vector2(-13, -4), c + Vector2(-13, 4), Color("e8e0c8"), 0.6)
+			for k in 3:
+				ci.draw_line(c + Vector2(11 + k, 6), c + Vector2(12 + k, -3), Color("8a6a40"), 0.8)
+		"schwertschmiede":
+			shadow(ci, c, 13)
+			house(ci, c, 10, 9, 7, STONE.darkened(0.05), SLATE)
+			ci.draw_rect(Rect2(c + Vector2(4, -22), Vector2(4, 10)), STONE.darkened(0.25))
+			ci.draw_circle(c + Vector2(6, -24), 1.6, Color(0.5, 0.5, 0.5, 0.5))
+			ci.draw_rect(Rect2(c + Vector2(-14, 3), Vector2(6, 2)), Color("3a3e42"))  # Amboss
+			ci.draw_rect(Rect2(c + Vector2(-12.5, 5), Vector2(3, 3)), Color("3a3e42"))
+			ci.draw_circle(c + Vector2(-4, 4), 1.5, Color("ff8a30"))  # Esse glüht
+			ci.draw_line(c + Vector2(12, 7), c + Vector2(13, -8), Color("e0e4e8"), 1.4)
+			ci.draw_line(c + Vector2(11, -5), c + Vector2(15, -5.5), Color("8a6a30"), 1.0)
+		"heerlager":
+			shadow(ci, c, 13)
+			for q in [c + Vector2(-6, -1), c + Vector2(6, -1), c + Vector2(0, 4)]:
+				fill(ci, PackedVector2Array([q + Vector2(-5, 2), q + Vector2(0, -7), q + Vector2(5, 2)]), Color("d8c8a0"))
+				fill(ci, PackedVector2Array([q + Vector2(0, -7), q + Vector2(5, 2), q + Vector2(2, 2.5)]), Color("b8a880"))
+				ci.draw_polyline(PackedVector2Array([q + Vector2(-5, 2), q + Vector2(0, -7), q + Vector2(5, 2)]), OUTLINE, 0.8)
+				ci.draw_line(q + Vector2(0, -7), q + Vector2(0, 2), Color("6a5030"), 0.6)
+			ci.draw_line(c + Vector2(0, -6), c + Vector2(0, -17), WOOD.darkened(0.3), 1.0)
+			fill(ci, PackedVector2Array([c + Vector2(0, -17), c + Vector2(7, -15), c + Vector2(0, -13)]), team)
+			ci.draw_circle(c + Vector2(-10, 6), 1.4, Color("ff9030"))
 		"festung":
 			shadow(ci, c, 28)
 			house(ci, c + Vector2(0, -2), 21, 16, 0, STONE.darkened(0.05), SLATE, false)
@@ -559,7 +588,11 @@ static func out_pile(ci: CanvasItem, p: Vector2, ware: String, count: int) -> vo
 ## Soldat mit Helm, Speer und Schild in Teamfarbe. swing > 0 lässt den Speer stoßen.
 ## Germanischer Krieger: Fellumhang, Helm, Speer und bemalter Rundschild in Teamfarbe.
 ## swing > 0 lässt den Speer stoßen.
-static func soldier(ci: CanvasItem, p: Vector2, team: Color, phase: float, swing := 0.0, facing := 1.0) -> void:
+static func soldier(ci: CanvasItem, p: Vector2, team: Color, phase: float, swing := 0.0, facing := 1.0,
+		unit := "krieger") -> void:
+	if unit == "bogen":
+		_archer(ci, p, team, phase, swing, facing)
+		return
 	ellipse(ci, p + Vector2(0.5, 0.5), 3.0, 1.2, Color(0, 0, 0, 0.25))
 	var s := sin(phase)
 	ci.draw_line(p + Vector2(-0.8, -3), p + Vector2(-0.8 + s, 0), Color("5a4a3a"), 1.0)
@@ -574,6 +607,20 @@ static func soldier(ci: CanvasItem, p: Vector2, team: Color, phase: float, swing
 		Color("c8a060"))  # Bart
 	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-2, -9), p + Vector2(0, -11.2), p + Vector2(2, -9)]),
 		Color("8a9098"))
+	if unit == "schwert":
+		# Schwertkämpfer: Kammhelm, breites Schwert, Langschild
+		ci.draw_line(p + Vector2(-2, -10), p + Vector2(2, -10), Color("d8b030"), 1.0)
+		var hand := p + Vector2(facing * 2.2, -4.5)
+		var tip2 := hand + Vector2(facing * (3.5 + swing * 2.5), -5.0 + swing * 3.0)
+		ci.draw_line(hand, tip2, Color("e0e4e8"), 1.6)
+		ci.draw_line(hand + Vector2(-1, 0.6), hand + Vector2(1, -0.6), Color("8a6a30"), 1.0)
+		var ks := p + Vector2(-facing * 2.6, -5)
+		fill(ci, PackedVector2Array([ks + Vector2(-2.2, -3.2), ks + Vector2(2.2, -3.2), ks + Vector2(1.8, 2),
+			ks + Vector2(0, 3.8), ks + Vector2(-1.8, 2)]), team.lightened(0.15))
+		ci.draw_polyline(PackedVector2Array([ks + Vector2(-2.2, -3.2), ks + Vector2(2.2, -3.2), ks + Vector2(1.8, 2),
+			ks + Vector2(0, 3.8), ks + Vector2(-1.8, 2), ks + Vector2(-2.2, -3.2)]), OUTLINE, 0.7)
+		ci.draw_line(ks + Vector2(0, -3), ks + Vector2(0, 3.4), Color("d8b030"), 0.8)
+		return
 	var tip := p + Vector2(facing * (5.0 + swing * 3.0), -9.0 + swing)
 	ci.draw_line(p + Vector2(facing * 1.5, -3), tip, Color("6b4528"), 1.0)
 	ci.draw_line(tip, tip + Vector2(facing * 1.5, -1), Color("d0d4d8"), 1.2)
@@ -584,6 +631,36 @@ static func soldier(ci: CanvasItem, p: Vector2, team: Color, phase: float, swing
 	ci.draw_line(sh + Vector2(-2.2, 0), sh + Vector2(2.2, 0), Color("e8d8b0"), 0.7)
 	ci.draw_line(sh + Vector2(0, -2.2), sh + Vector2(0, 2.2), Color("e8d8b0"), 0.7)
 	ci.draw_circle(sh, 0.9, Color("a8aeb4"))
+
+
+## Bogenschütze: grüne Kapuze, Köcher, Langbogen.
+static func _archer(ci: CanvasItem, p: Vector2, team: Color, phase: float, swing: float, facing: float) -> void:
+	ellipse(ci, p + Vector2(0.5, 0.5), 2.8, 1.1, Color(0, 0, 0, 0.25))
+	var s := sin(phase)
+	ci.draw_line(p + Vector2(-0.8, -3), p + Vector2(-0.8 + s, 0), Color("4a4a2a"), 1.0)
+	ci.draw_line(p + Vector2(0.8, -3), p + Vector2(0.8 - s, 0), Color("4a4a2a"), 1.0)
+	ci.draw_rect(Rect2(p + Vector2(-facing * 2.6 - 0.7, -8), Vector2(1.4, 4)), Color("7a4a2a"))  # Köcher
+	ci.draw_line(p + Vector2(-facing * 2.6, -8), p + Vector2(-facing * 2.2, -9.5), Color("e8e0c8"), 0.7)
+	ci.draw_rect(Rect2(p + Vector2(-1.6, -7), Vector2(3.2, 4.5)), team)
+	ci.draw_line(p + Vector2(-1.6, -4.2), p + Vector2(1.6, -4.2), Color("5a3a20"), 0.8)
+	ci.draw_circle(p + Vector2(0, -8.4), 1.5, Color("e8c8a0"))
+	fill(ci, PackedVector2Array([p + Vector2(-1.9, -8.2), p + Vector2(0, -11), p + Vector2(1.9, -8.2),
+		p + Vector2(0, -9.3)]), Color("4a6a30"))  # Kapuze
+	# Bogen (beim Kampf gespannt)
+	var bx := p + Vector2(facing * 2.8, -5.5)
+	var pull := swing * 1.5
+	ci.draw_arc(bx, 3.6, -PI * 0.5 + (0.0 if facing > 0 else PI), PI * 0.5 + (0.0 if facing > 0 else PI), 8,
+		Color("8a5a2e"), 1.0)
+	ci.draw_line(bx + Vector2(0, -3.6), bx + Vector2(-facing * pull, 0), Color("e8e0c8"), 0.5)
+	ci.draw_line(bx + Vector2(-facing * pull, 0), bx + Vector2(0, 3.6), Color("e8e0c8"), 0.5)
+
+
+## Fliegender Pfeil von a nach b, f = 0..1.
+static func arrow(ci: CanvasItem, a: Vector2, b: Vector2, f: float) -> void:
+	var p := a.lerp(b, f) + Vector2(0, -sin(f * PI) * 10.0)
+	var dir := (b - a).normalized()
+	ci.draw_line(p - dir * 3.0, p, Color("5a3a20"), 1.0)
+	ci.draw_line(p, p + dir * 1.2, Color("c0c4c8"), 1.0)
 
 
 ## Siedler-Figur im Kittel mit Gürtel, Haar und Bart. phase treibt die Laufbewegung,
@@ -689,6 +766,17 @@ static func ware_icon(ci: CanvasItem, ware: String, p: Vector2) -> void:
 			fill(ci, PackedVector2Array([p + Vector2(4, -5), p + Vector2(6, -8), p + Vector2(5, -3.5)]), Color("c0c4c8"))
 			ellipse(ci, p + Vector2(-2, 1), 3.5, 4.5, Color("b04030"))
 			ellipse(ci, p + Vector2(-2, 1), 1.2, 1.5, Color("d8b030"))
+		"bogen":
+			ci.draw_arc(p + Vector2(-2, 0), 6.5, -PI * 0.45, PI * 0.45, 10, Color("8a5a2e"), 1.8)
+			ci.draw_line(p + Vector2(-2 + 6.5 * cos(PI * 0.45), -6.5 * sin(PI * 0.45)),
+				p + Vector2(-2 + 6.5 * cos(PI * 0.45), 6.5 * sin(PI * 0.45)), Color("e8e0c8"), 0.7)
+			ci.draw_line(p + Vector2(-5, 0), p + Vector2(6, 0), Color("6b4528"), 0.9)
+			fill(ci, PackedVector2Array([p + Vector2(6, -1.5), p + Vector2(8, 0), p + Vector2(6, 1.5)]), Color("c0c4c8"))
+		"schwert":
+			ci.draw_line(p + Vector2(-4, 5), p + Vector2(5, -6), Color("e0e4e8"), 2.2)
+			ci.draw_line(p + Vector2(-4, 5), p + Vector2(5, -6), Color("8a9098"), 0.6)
+			ci.draw_line(p + Vector2(-5.5, 2), p + Vector2(-1.5, 6), Color("a07a30"), 1.6)
+			ci.draw_line(p + Vector2(-4, 5), p + Vector2(-6, 7.5), Color("5a3a20"), 1.6)
 		"soldat":
 			ci.draw_rect(Rect2(p + Vector2(-3, -1), Vector2(6, 6)), Color("2f6fd0"))
 			ci.draw_circle(p + Vector2(0, -3), 2.5, Color("e8c8a0"))

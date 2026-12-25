@@ -93,3 +93,8 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
   Gemütlich = `peaceful`: Gegner greift erst an, wenn `World.provoked` (Spieler hat angegriffen). `toward` nur bei Hart:
   sonst baut die KI Türme weg vom Spieler. Spieler-Verteidiger bekommen `defense`-Bonus in `_fight`.
 - Sims: GDScript-Lambdas können äußere Zähler nicht ändern → Zähler in einem Dictionary führen.
+- Truppen: `Data.UNITS` (krieger/bogen/schwert). Jedes Gebäude hat `units` (Art → Anzahl, Summe = `soldiers`); nur über
+  `add_unit`/`take_unit`/`set_units` ändern. `World.soldiers` ist nur noch ein Getter (= Besatzung der eigenen Burg).
+  `want` = Soll-Besatzung (− / + im Infofenster), Heerlager (8 Plätze, kein Land) zum freien Platzieren.
+  Angriff auf eigenes Gebäude → `_call_help` (Nahkämpfer aus ≤ 9 Feldern, Burg zuletzt), `_archers` schießen aus ≤ 6 Feldern.
+  Kaserne: `train` wählt die Art, `input_slots(b)` fordert nur die passende Waffe an. Sims: def_sim.gd, mil_sim.gd.

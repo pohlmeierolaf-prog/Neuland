@@ -45,26 +45,27 @@ static func load_into(w: World) -> Variant:
 static func to_dict(w: World, goal: int) -> Dictionary:
 	var stock: Dictionary = w.stock.duplicate()
 	var settlers := w.settlers
-	var soldiers := w.soldiers
-	var enemy_extra := 0
+	var extra := {}  # Gebäude-ID -> Truppen unterwegs (kehren beim Laden in die Burg zurück)
 	var sent_back := {}  # Gebäude-ID -> zurückgerufene Arbeiter
 	for c in w.carriers:
 		settlers += 1
 		if c.ware != "" and stock.has(c.ware):
 			stock[c.ware] += 1
 	for t in w.troops:
-		if t.team == 0:
-			soldiers += 1
-		else:
-			enemy_extra += 1
+		var home := w.hq_of(t.team)
+		if home != -1:
+			var u: Dictionary = extra.get(home, {})
+			u[t.unit] = u.get(t.unit, 0) + 1
+			extra[home] = u
 	var list := []
 	for id in w.buildings:
 		var b: Dictionary = w.buildings[id]
 		var e := {"id": id, "type": b.type, "x": b.pos.x, "y": b.pos.y, "done": b.done, "progress": b.progress,
 			"team": b.team, "level": b.level, "soldiers": b.soldiers, "made": b.made, "out": b.out,
-			"input": b.input, "worker": b.worker}
-		if id == w.enemy_hq:
-			e.soldiers += enemy_extra
+			"input": b.input, "worker": b.worker, "units": b.units.duplicate(), "want": b.want, "train": b.train}
+		for u in extra.get(id, {}):
+			e.units[u] = e.units.get(u, 0) + extra[id][u]
+			e.soldiers += extra[id][u]
 		if not b.done:
 			e.arrived = b.arrived
 			e.builder = b.builder
@@ -73,7 +74,7 @@ static func to_dict(w: World, goal: int) -> Dictionary:
 	for i in w.grow:
 		grow[str(i)] = w.grow[i]
 	var d := {"version": VERSION, "seed": w.map_seed, "time": w.time, "goal": goal, "difficulty": w.difficulty, "provoked": w.provoked,
-		"stock": stock, "settlers": settlers, "soldiers": soldiers, "knowledge": w.knowledge, "epoch": w.epoch,
+		"stock": stock, "settlers": settlers, "soldiers": 0, "knowledge": w.knowledge, "epoch": w.epoch,
 		"techs": w.techs.keys(), "hq": w.hq_id, "enemy_hq": w.enemy_hq, "buildings": list,
 		"tree": Marshalls.raw_to_base64(w.tree), "rock": Marshalls.raw_to_base64(w.rock),
 		"field": Marshalls.raw_to_base64(w.field), "road": Marshalls.raw_to_base64(w.road), "grow": grow,
@@ -169,6 +170,19 @@ static func from_dict(w: World, d: Dictionary) -> String:
 				return "Spielstand ist beschädigt (Gebäude)."
 			vals[spec[0]] = v
 		var input = _wares(e.get("input", {}), Data.WARE_ORDER + ["nahrung"])
+		var units = _wares(e.get("units", {}), Data.UNIT_ORDER)
+		var want = _num(e, "want", -1, 100) if e.has("want") else -1
+		var train = e.get("train", "krieger")
+		if units == null or want == null or typeof(train) != TYPE_STRING or not Data.UNITS.has(train):
+			return "Spielstand ist beschädigt (Truppen)."
+		var usum := 0
+		for u in units:
+			usum += int(units[u])
+		if e.has("units") and usum != int(vals.soldiers):
+			return "Spielstand ist beschädigt (Truppen)."
+		vals.units = units if e.has("units") else {"krieger": int(vals.soldiers)}
+		vals.want = int(want)
+		vals.train = train
 		var arrived = _wares(e.get("arrived", {}), Data.WARE_ORDER)
 		if input == null or arrived == null or typeof(e.get("done")) != TYPE_BOOL or typeof(e.get("worker")) != TYPE_BOOL:
 			return "Spielstand ist beschädigt (Gebäude)."
@@ -235,7 +249,14 @@ static func from_dict(w: World, d: Dictionary) -> String:
 		var b: Dictionary = w.buildings[nid]
 		b.progress = 1.0 if v.done else float(v.progress)
 		b.level = int(v.level)
-		b.soldiers = int(v.soldiers)
+		b.units = {}
+		b.soldiers = 0
+		for u in v.units:
+			if int(v.units[u]) > 0:
+				b.units[u] = int(v.units[u])
+				b.soldiers += int(v.units[u])
+		b.want = v.want
+		b.train = v.train
 		b.made = int(v.made)
 		b.out = int(v.out)
 		b.input = v.input
@@ -260,7 +281,8 @@ static func from_dict(w: World, d: Dictionary) -> String:
 	for k in stock_v:
 		w.stock[k] = stock_v[k]
 	w.settlers = int(settlers_v)
-	w.soldiers = int(soldiers_v)
+	for k in int(soldiers_v):  # ältere Spielstände: freie Soldaten lagen außerhalb der Burg
+		w.add_unit(w.buildings[w.hq_id], "krieger")
 	w.knowledge = int(know_v)
 	w.time = float(time_v)
 	w.over = false

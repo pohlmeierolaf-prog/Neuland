@@ -18,6 +18,10 @@ var _knowledge_label: Label
 var _iron_nodes: Array[Control] = []
 var _met_nodes: Array[Control] = []
 var _upgrade_btn: Button
+var _garrison_row: HBoxContainer
+var _garrison_label: Label
+var _train_row: HBoxContainer
+var _train_btns := {}
 var _goal_label: Label
 var _speed_btn: Button
 var _start_panel: PanelContainer
@@ -264,6 +268,35 @@ func _build_info() -> void:
 	_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_info_label.custom_minimum_size = Vector2(160, 0)
 	vb.add_child(_info_label)
+	_garrison_row = HBoxContainer.new()
+	vb.add_child(_garrison_row)
+	var minus := Button.new()
+	minus.text = " − "
+	minus.pressed.connect(func() -> void:
+		world.change_want(_info_id, -1)
+		_reshow())
+	_garrison_row.add_child(minus)
+	_garrison_label = Label.new()
+	_garrison_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_garrison_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_garrison_row.add_child(_garrison_label)
+	var plus := Button.new()
+	plus.text = " + "
+	plus.pressed.connect(func() -> void:
+		world.change_want(_info_id, 1)
+		_reshow())
+	_garrison_row.add_child(plus)
+	_train_row = HBoxContainer.new()
+	vb.add_child(_train_row)
+	for u in Data.UNIT_ORDER:
+		var tb := Button.new()
+		tb.text = Data.UNITS[u].name
+		tb.toggle_mode = true
+		tb.pressed.connect(func() -> void:
+			toast(world.set_train(_info_id, u))
+			_reshow())
+		_train_row.add_child(tb)
+		_train_btns[u] = tb
 	_upgrade_btn = Button.new()
 	_upgrade_btn.pressed.connect(func() -> void: toast(world.upgrade(_info_id)))
 	vb.add_child(_upgrade_btn)
@@ -543,6 +576,10 @@ func set_mode_text(text: String) -> void:
 	_mode_panel.reset_size()
 
 
+func _reshow() -> void:
+	show_info(world.buildings.get(_info_id, {}))
+
+
 func show_info(b: Dictionary) -> void:
 	if b.is_empty():
 		_info_panel.visible = false
@@ -552,10 +589,17 @@ func show_info(b: Dictionary) -> void:
 	var def: Dictionary = Data.BUILDINGS[b.type]
 	var status := ""
 	_attack_btn.visible = false
+	_garrison_row.visible = b.team == 0 and b.done and b.id != world.hq_id and world.capacity(b) > 0
+	if _garrison_row.visible:
+		_garrison_label.text = "Soll-Besatzung: %d" % world.wanted(b)
+	_train_row.visible = b.team == 0 and b.done and def.get("makes", "") == "soldat"
+	for u in _train_btns:
+		_train_btns[u].button_pressed = b.get("train", "krieger") == u
+		_train_btns[u].disabled = not world.unit_allowed(u)
 	if b.team != 0:
 		_upgrade_btn.visible = false
 		var n := world.attackers_for(b.id)
-		_info_label.text = "Feindlich: %s\nBesatzung: %d Soldaten" % [def.name, b.soldiers]
+		_info_label.text = "Feindlich: %s\nBesatzung: %s" % [def.name, world.units_text(b)]
 		if b.id == world.enemy_hq and world.ai:
 			_info_label.text += "\nDer Feind ist in der %s." % Data.EPOCHS[world.ai.epoch]
 		if not b.queue.is_empty():
@@ -602,10 +646,10 @@ func show_info(b: Dictionary) -> void:
 
 func _done_status(b: Dictionary, def: Dictionary) -> String:
 	if b.id == world.hq_id:
-		return "Lager deiner Waren. Freie Soldaten: %d" % world.soldiers
+		return "Lager deiner Waren.\nFreie Soldaten: %s" % world.units_text(b)
 	if world.capacity(b) > 0:
-		return "Besatzung: %d von %d Soldaten%s" % [b.soldiers, world.capacity(b),
-			"" if b.soldiers > 0 else "\nOhne Besatzung hält er kein Land."]
+		return "Besatzung (%d von %d): %s%s" % [b.soldiers, world.capacity(b), world.units_text(b),
+			"" if b.soldiers > 0 or b.type == "heerlager" else "\nOhne Besatzung hält er kein Land."]
 	if def.get("storage", false):
 		return "Lager deiner Waren."
 	var lines: Array[String] = []

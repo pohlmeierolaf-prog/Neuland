@@ -58,8 +58,9 @@ static func _process(w: World, b: Dictionary, def: Dictionary, delta: float) -> 
 		if b.timer >= def.work:
 			if def.makes == "soldat":
 				var hq: Dictionary = w.buildings[w.hq_id]
-				w._troop("heim", w.door(b.pos), w.door(hq.pos), -1, 0)
-				w.message.emit("Ein neuer Soldat ist ausgebildet.")
+				var u: String = b.get("training", "krieger")
+				w._troop("heim", w.door(b.pos), w.door(hq.pos), -1, 0, u)
+				w.message.emit("Ein neuer %s ist ausgebildet." % Data.UNITS[u].name)
 			elif def.makes == "wissen":
 				w.knowledge += 1
 				w.stock_changed.emit()
@@ -72,7 +73,8 @@ static func _process(w: World, b: Dictionary, def: Dictionary, delta: float) -> 
 	if b.out >= MAX_OUT:
 		b.note = "Fertige Waren warten auf Träger."
 		return false
-	for k in inputs:
+	var slots := w.input_slots(b)
+	for k in slots:
 		if b.input.get(k, 0) < inputs[k]:
 			b.note = "Wartet auf %s." % Data.WARE_NAMES[k]
 			return false
@@ -81,7 +83,8 @@ static func _process(w: World, b: Dictionary, def: Dictionary, delta: float) -> 
 			b.note = "Kein freier Siedler zum Ausbilden."
 			return false
 		w.settlers -= 1
-	for k in inputs:
+		b.training = b.get("train", "krieger")
+	for k in slots:
 		b.input[k] -= inputs[k]
 	b.note = ""
 	b.state = "verarbeiten"

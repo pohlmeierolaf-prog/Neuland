@@ -11,12 +11,12 @@ const BERG := 3
 const TERRAIN_COLORS := [Color("3d7fa8"), Color("d8c58a"), Color("79a94a"), Color("8a8070")]
 
 const WARE_NAMES := {"erz": "Erz", "kohle": "Kohle", "eisen": "Eisen", "staemme": "Stämme", "bretter": "Bretter", "stein": "Stein", "fisch": "Fisch",
-	"getreide": "Getreide", "mehl": "Mehl", "brot": "Brot", "met": "Met", "werkzeug": "Werkzeug", "nahrung": "Nahrung", "wissen": "Wissen", "waffe": "Waffen", "soldat": "Soldaten"}
-const WARE_ORDER := ["staemme", "bretter", "stein", "fisch", "getreide", "mehl", "brot", "met", "werkzeug", "waffe", "erz", "kohle", "eisen"]
+	"getreide": "Getreide", "mehl": "Mehl", "brot": "Brot", "met": "Met", "werkzeug": "Werkzeug", "nahrung": "Nahrung", "wissen": "Wissen", "waffe": "Speere", "soldat": "Soldaten", "schwert": "Schwerter", "bogen": "Bögen"}
+const WARE_ORDER := ["staemme", "bretter", "stein", "fisch", "getreide", "mehl", "brot", "met", "werkzeug", "waffe", "bogen", "schwert", "erz", "kohle", "eisen"]
 const IRON_WARES := ["erz", "kohle", "eisen"]  # erst ab der Eisenzeit in der Leiste
 const FOODS := ["brot", "fisch"]  # was als „Nahrung“ zählt, in dieser Reihenfolge bevorzugt
 const START_STOCK := {"staemme": 0, "bretter": 30, "stein": 20, "fisch": 6, "getreide": 0, "mehl": 0, "brot": 0, "met": 0,
-	"werkzeug": 8, "waffe": 0, "erz": 0, "kohle": 0, "eisen": 0}
+	"werkzeug": 8, "waffe": 0, "bogen": 0, "schwert": 0, "erz": 0, "kohle": 0, "eisen": 0}
 const START_SETTLERS := 12
 const START_SOLDIERS := 5
 const ENEMY_GARRISON := {"burg": 7, "wachturm": 2}
@@ -84,8 +84,16 @@ const BUILDINGS := {
 	"festung": {"name": "Festung", "size": 2, "cost": {"bretter": 4, "stein": 8, "eisen": 2}, "time": 45.0, "land": 9,
 		"military": 5, "tech": "kriegskunst", "info": "Großes Bollwerk für bis zu 5 Soldaten, sichert viel Land."},
 	"kaserne": {"name": "Kaserne", "size": 2, "cost": {"bretter": 4, "stein": 4}, "time": 30.0, "tech": "befestigung",
-		"worker": true, "inputs": {"waffe": 1}, "makes": "soldat", "work": 12.0,
-		"info": "Bildet aus einem freien Siedler und einer Waffe einen Soldaten aus."},
+		"worker": true, "inputs": {"waffe": 1, "bogen": 1, "schwert": 1}, "makes": "soldat", "work": 12.0,
+		"info": "Bildet aus einem freien Siedler und einer Waffe einen Soldaten aus – Speerträger, Bogenschütze oder Schwertkämpfer."},
+	"bogner": {"name": "Bogner", "size": 1, "cost": {"bretter": 3, "stein": 1}, "time": 20.0, "tech": "befestigung",
+		"worker": true, "tool": true, "inputs": {"bretter": 1}, "makes": "bogen", "work": 10.0,
+		"info": "Fertigt Bögen aus Brettern – für Bogenschützen."},
+	"schwertschmiede": {"name": "Schwertschmiede", "size": 1, "cost": {"bretter": 3, "stein": 4}, "time": 30.0,
+		"tech": "kriegskunst", "worker": true, "tool": true, "inputs": {"eisen": 1, "kohle": 1}, "makes": "schwert",
+		"work": 12.0, "info": "Schmiedet Schwerter aus Eisen und Kohle – für Schwertkämpfer."},
+	"heerlager": {"name": "Heerlager", "size": 1, "cost": {"staemme": 2}, "time": 10.0, "military": 8,
+		"info": "Sammelplatz für bis zu 8 Soldaten, wo du sie haben willst. Sie helfen nahen Gebäuden bei Angriffen."},
 	"waffenschmied": {"name": "Waffenschmied", "size": 1, "cost": {"bretter": 3, "stein": 2}, "time": 25.0,
 		"tech": "befestigung", "worker": true, "tool": true, "inputs": {"bretter": 1, "stein": 1}, "makes": "waffe",
 		"work": 10.0, "info": "Fertigt Speere und Schilde aus Brettern und Stein."},
@@ -95,7 +103,17 @@ const BUILDINGS := {
 const WORKER_NAMES := {"holzfaeller": "Holzfäller", "foerster": "Förster", "steinbruch": "Steinmetz",
 	"fischer": "Fischer", "bauernhof": "Bauer", "saegewerk": "Säger", "muehle": "Müller", "baeckerei": "Bäcker",
 	"werkzeugmacher": "Werkzeugmacher", "gelehrtenhaus": "Gelehrte", "erzmine": "Bergmann", "kohlemine": "Bergmann",
-	"schmelze": "Schmelzer", "kaserne": "Ausbilder", "waffenschmied": "Waffenschmied", "methalle": "Metbrauer"}
+	"schmelze": "Schmelzer", "kaserne": "Ausbilder", "waffenschmied": "Waffenschmied", "methalle": "Metbrauer",
+	"bogner": "Bogner", "schwertschmiede": "Schwertschmied"}
+
+## Truppenarten. str: Kraft im Nahkampf · weapon: Ware für die Ausbildung · shoot: Bogenschütze (schießt aus der Nähe)
+const UNITS := {
+	"krieger": {"name": "Speerträger", "str": 1.0, "weapon": "waffe"},
+	"bogen": {"name": "Bogenschütze", "str": 0.7, "weapon": "bogen", "shoot": true, "tech": "befestigung"},
+	"schwert": {"name": "Schwertkämpfer", "str": 1.6, "weapon": "schwert", "tech": "kriegskunst"},
+}
+const UNIT_ORDER := ["krieger", "bogen", "schwert"]
+const MELEE_FIRST := ["schwert", "krieger", "bogen"]  # wer zuerst in den Nahkampf geht
 
 ## Völker mit ihren Fähigkeiten. Der Spieler spielt (vorerst) die Germanen.
 const PEOPLES := {
@@ -145,7 +163,7 @@ static func cost(type: String, team := 0) -> Dictionary:
 
 const BUILD_MENU := ["holzfaeller", "foerster", "saegewerk", "steinbruch", "fischer", "werkzeugmacher",
 	"wohnhaus", "gelehrtenhaus", "wachturm", "bauernhof", "muehle", "baeckerei", "methalle", "lager", "erzmine", "kohlemine",
-	"schmelze", "waffenschmied", "kaserne", "festung"]
+	"schmelze", "waffenschmied", "bogner", "schwertschmiede", "kaserne", "heerlager", "festung"]
 
 const EPOCHS := ["Holzzeit", "Steinzeit", "Eisenzeit", "Dampfzeit"]
 
@@ -197,7 +215,7 @@ const TECHS := {
 	"baukunst": {"name": "Baukunst", "epoch": 1, "cost": 18, "req": [], "build": 1.5,
 		"desc": "Bauarbeiter bauen 50 % schneller."},
 	"befestigung": {"name": "Befestigung", "epoch": 1, "cost": 18, "req": [], "tower": 2,
-		"desc": "Wachtürme sichern 2 Felder mehr Land. Schaltet Kaserne und Waffenschmied frei."},
+		"desc": "Wachtürme sichern 2 Felder mehr Land. Schaltet Kaserne, Waffenschmied und Bogner (Bogenschützen) frei."},
 	"netzfischerei": {"name": "Netzfischerei", "epoch": 1, "cost": 15, "req": [],
 		"boost": {"types": ["fischer"], "f": 1.5}, "desc": "Fischer fangen 50 % schneller."},
 	"eisenzeit": {"name": "Eisenzeit", "epoch": 1, "cost": 36, "req": ["steinmetz", "baukunst"], "epoch_up": 2,
@@ -212,7 +230,7 @@ const TECHS := {
 		"boost": {"types": ["erzmine", "kohlemine", "steinbruch"], "f": 1.4},
 		"desc": "Minen und Steinbruch arbeiten 40 % schneller."},
 	"kriegskunst": {"name": "Kriegskunst", "epoch": 2, "cost": 30, "req": ["verhuettung"], "soldier": 1.5,
-		"desc": "Eiserne Waffen: deine Soldaten kämpfen 50 % stärker. Schaltet die Festung frei."},
+		"desc": "Eiserne Waffen: deine Soldaten kämpfen 50 % stärker. Schaltet Festung und Schwertschmiede (Schwertkämpfer) frei."},
 	"dampfzeit": {"name": "Dampfzeit", "epoch": 2, "cost": 48, "req": ["verhuettung"], "epoch_up": 3,
 		"desc": "Beginn der Dampfzeit: das Zeitalter der Maschinen."},
 	"manufaktur": {"name": "Manufakturen", "epoch": 3, "cost": 36, "req": [],

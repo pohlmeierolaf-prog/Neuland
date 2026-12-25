@@ -41,7 +41,7 @@ func _ready() -> void:
 	if hash_s.begins_with("#galerie"):
 		# Test-Abkürzung: alle Betriebe in allen Ausbaustufen
 		var g := Gallery.new()
-		g.page = int(hash_s == "#galerie2")
+		g.page = maxi(0, int(hash_s.substr(8)) - 1)  # #galerie, #galerie2, #galerie3
 		add_child(g)
 		return
 	var demo := hash_s == "#demo"

@@ -34,7 +34,8 @@ func _draw() -> void:
 		if c.has("team"):
 			var fighting: bool = c.state == "kampf"
 			var swing := absf(sin(_t * 7.0)) if fighting else 0.0
-			Art.soldier(self, it[1], Data.TEAM_COLORS[c.team], 0.0 if fighting else _t * 9.0 + it[1].x, swing)
+			Art.soldier(self, it[1], Data.TEAM_COLORS[c.team], 0.0 if fighting else _t * 9.0 + it[1].x, swing, 1.0,
+				c.get("unit", "krieger"))
 			continue
 		var builder: bool = c.kind == "bauarbeiter" or c.kind == "roder"
 		var path_c: Array[Vector2i] = c.path
@@ -50,7 +51,20 @@ func _draw() -> void:
 		if not b.queue.is_empty() and b.soldiers > 0:
 			# Verteidiger tritt vor die Tür
 			var dp := Iso.to_screen(Vector2(w.door(b.pos))) + Vector2(5, -1)
-			Art.soldier(self, dp, Data.TEAM_COLORS[b.team], 0.0, absf(cos(_t * 7.0)), -1.0)
+			var du := "krieger"
+			for u in Data.MELEE_FIRST:
+				if w.unit_count(b, u) > 0:
+					du = u
+					break
+			Art.soldier(self, dp, Data.TEAM_COLORS[b.team], 0.0, absf(cos(_t * 7.0)), -1.0, du)
+			# Pfeile der Bogenschützen aus nahen Gebäuden
+			var tgt := Iso.to_screen(Vector2(w.door(b.pos))) + Vector2(-6, -4)
+			for oid in w.buildings:
+				var o: Dictionary = w.buildings[oid]
+				if o.team == b.team and w.unit_count(o, "bogen") > 0 \
+						and Vector2(o.pos).distance_to(Vector2(b.pos)) <= World.ARCHER_RANGE:
+					var src := Iso.to_screen(Vector2(o.pos)) + Vector2(0, -14)
+					Art.arrow(self, src, tgt, fmod(_t * 1.3 + oid * 0.37, 1.0))
 			if fmod(_t, 0.8) < 0.15:
 				draw_circle(dp + Vector2(-4, -8), 2.0, Color(1, 1, 0.8, 0.8))
 		if b.done and b.worker and b.state in ["hin", "arbeiten", "zurueck"]:
