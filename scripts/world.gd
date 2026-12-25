@@ -628,200 +628,172 @@ func path_from_storage(target: Vector2i) -> Array[Vector2i]:
 	return []
 
 
-## Diese Arbeiter werden bei Siedlermangel zuerst zum Bauen abgezogen (Holz, Bretter, Stein zuletzt).
-const RECALL_ORDER := ["gelehrtenhaus", "kaserne", "waffenschmied", "baeckerei", "muehle", "bauernhof",
-	"schmelze", "erzmine", "kohlemine", "werkzeugmacher", "fischer", "foerster", "steinbruch", "holzfaeller", "saegewerk"]
+# --- Arbeitsverteilung nach Engpässen ----------------------------------------
+# Jede mögliche Aufgabe bekommt eine Dringlichkeit; freie Siedler übernehmen die dringendsten zuerst.
+# Knappheit einer Ware = (Bedarf + 1) / (verfügbar + 1): > 1 heißt Engpass, egal in welchem Bereich.
+# Fehlen Siedler für eine dringende Aufgabe, legt der Arbeiter mit der am wenigsten gebrauchten Ware
+# seine Arbeit nieder.
 
+const PRIO_BUILDER := 70.0     # Bauarbeiter für eine Baustelle
+const PRIO_SITE := 60.0        # Material zur Baustelle
+const PRIO_CLEAR := 55.0       # geplanten Weg freiräumen
+const PRIO_FOOD := 25.0        # Nahrung ins Wohnhaus (× Siedlerknappheit)
+const PRIO_PICKUP := 14.0      # fertige Ware abholen (× Knappheit)
+const PRIO_HIRE := 16.0        # Arbeiter einstellen (× Knappheit seiner Ware)
+const PRIO_INPUT := 12.0       # Rohstoff in einen Betrieb liefern (× Knappheit seines Erzeugnisses)
+const URGENT := 30.0           # ab hier darf ein Arbeiter abgezogen werden
+const RECALL_COOLDOWN := 60.0  # abgezogene Betriebe werden so lange nur zögerlich neu besetzt
 
-## Was eine Baustelle als Nächstes braucht: "*" = Bauarbeiter, sonst eine Ware aus dem Lager ("" = nichts).
-func _site_need(b: Dictionary) -> String:
-	if not b.builder_sent:
-		return "*"
-	for w in Data.WARE_ORDER:
-		if b.need.has(w) and b.sent.get(w, 0) < b.need[w] and stock.get(w, 0) > 0:
-			return w
-	return ""
-
-
-## Abholaufträge, knappste Ware zuerst: [Vorrat minus Bedarf, Gebäude-ID, dringend].
-## Dringend = das Lager hat weniger, als die Baustellen noch brauchen, oder gar nichts davon.
-func _pickup_jobs() -> Array:
-	var demand := {}
-	var have := stock.duplicate()
-	for id in buildings:
-		var b: Dictionary = buildings[id]
-		if b.team == 0 and not b.done:
-			for w in b.need:
-				demand[w] = demand.get(w, 0) + b.need[w] - b.sent.get(w, 0)
-	for c in carriers:  # schon unterwegs ins Lager
-		if c.kind == "rueckweg" and c.ware != "":
-			have[c.ware] = have.get(c.ware, 0) + 1
-		elif c.kind == "abholer" and buildings.has(c.target):
-			var m: String = Data.BUILDINGS[buildings[c.target].type].get("makes", "")
-			have[m] = have.get(m, 0) + 1
-	var jobs := []
-	for id in buildings:
-		var b: Dictionary = buildings[id]
-		if b.team != 0 or not b.done or b.out - b.out_claimed <= 0 or not has_road_link(b):
-			continue
-		var w: String = Data.BUILDINGS[b.type].get("makes", "")
-		var h: int = have.get(w, 0)
-		var d: int = demand.get(w, 0)
-		jobs.append([h - d, id, h < d or h == 0])
-	jobs.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	return jobs
-
-
-## Schickt einen Abholer; false, wenn kein Weg vom Lager dorthin führt.
-func _send_pickup(id: int) -> bool:
-	var b: Dictionary = buildings[id]
-	var path := path_from_storage(door(b.pos))
-	if path.is_empty():
-		return false
-	b.out_claimed += 1
-	_spawn("abholer", path, "", id)
-	return true
-
-
-func _dispatch() -> void:
-	var ids := buildings.keys()
-	ids.sort()
-	var waiting := false
-	var jobs := _pickup_jobs()
-	# 0. Nahrung für Wohnhäuser: neue Siedler gehen vor, sonst verhungert die Siedlung an Siedlermangel
-	for id in ids:
-		var b: Dictionary = buildings[id]
-		if b.team != 0 or not b.done or not Data.BUILDINGS[b.type].has("houses") or b.made >= Data.houses(b):
-			continue
-		if b.input.get("nahrung", 0) + b.in_sent.get("nahrung", 0) >= 1 or not has_road_link(b):
-			continue
-		var food := ""
-		for f in Data.FOODS:
-			if stock.get(f, 0) > 0:
-				food = f
-				break
-		if food == "":
-			continue
-		if settlers <= 0:
-			waiting = true
-			break
-		var path := path_from_storage(door(b.pos))
-		if path.is_empty():
-			continue
-		b.in_sent["nahrung"] = b.in_sent.get("nahrung", 0) + 1
-		stock[food] -= 1
-		_spawn("traeger", path, food, id, true, "nahrung")
-	# 1. Knappe Waren abholen (z. B. Stein am Steinbruch, wenn das Lager leer ist)
-	for j in jobs:
-		if not j[2]:
-			continue
-		if settlers <= 0:
-			waiting = true
-			break
-		_send_pickup(j[1])
-	# 2. Baustellen
-	for id in ids:
-		var b: Dictionary = buildings[id]
-		if b.team != 0 or b.done or not has_road_link(b):
-			continue
-		var ware := _site_need(b)
-		if ware == "":
-			continue
-		if settlers <= 0:
-			waiting = true
-			continue
-		var path := path_from_storage(door(b.pos))
-		if path.is_empty():
-			continue
-		if ware == "*":
-			b.builder_sent = true
-			_spawn("bauarbeiter", path, "", id)
-		else:
-			b.sent[ware] = b.sent.get(ware, 0) + 1
-			stock[ware] -= 1
-			_spawn("traeger", path, ware, id)
-	if _dispatch_clearing():
-		waiting = true
-	settler_shortage = waiting
-	if waiting:
-		# Siedlermangel: Betriebe warten, ein Arbeiter legt die Arbeit nieder und hilft beim Bau
-		_free_worker()
-		return
-	# 3. Übrige Waren abholen, knappste zuerst
-	for j in jobs:
-		if settlers <= 0:
-			return
-		if not j[2]:
-			_send_pickup(j[1])
-	# 4. Betriebe: Arbeiter einstellen, Rohstoffe anliefern
-	for id in ids:
-		if settlers <= 0:
-			return
-		var b: Dictionary = buildings[id]
-		if b.team != 0 or not b.done or not has_road_link(b):
-			continue
-		var def: Dictionary = Data.BUILDINGS[b.type]
-		var path: Array[Vector2i] = []
-		# Arbeiter einstellen
-		if def.get("worker", false) and not b.worker_sent:
-			if settlers <= 1:
-				continue  # einen Siedler fürs Tragen zurückhalten, sonst steht alles still
-			if def.get("tool", false) and stock.werkzeug <= 0:
-				b.note = "Kein Werkzeug für einen Arbeiter!"
-				continue
-			path = path_from_storage(door(b.pos))
-			if path.is_empty():
-				continue
-			if def.get("tool", false):
-				stock.werkzeug -= 1
-			b.worker_sent = true
-			b.note = ""
-			_spawn("arbeiter", path, "werkzeug" if def.get("tool", false) else "", id)
-			continue
-		# Rohstoffe anliefern (bis zu 2 je Sorte vorrätig)
-		if def.has("houses") and b.made >= Data.houses(b):
-			continue  # Wohnhaus ist voll
-		var slots: Array = input_slots(b)
-		if def.has("bonus_input") and Data.has_skill("met"):
-			slots.append(def.bonus_input)  # Met fürs Wohnhaus, wenn welcher da ist
-		for slot in slots:
-			if b.input.get(slot, 0) + b.in_sent.get(slot, 0) >= 2:
-				continue
-			var ware := ""
-			for w in (Data.FOODS if slot == "nahrung" else [slot]):
-				if stock.get(w, 0) > 0:
-					ware = w
-					break
-			if ware == "":
-				continue
-			path = path_from_storage(door(b.pos))
-			if path.is_empty():
-				break
-			stock[ware] -= 1
-			b.in_sent[slot] = b.in_sent.get(slot, 0) + 1
-			_spawn("traeger", path, ware, id, true, slot)
-			break
-
+var scarcity := {}             # Ware -> Knappheit (für Anzeige und Tests)
 
 const CLEAR_TIME := 4.0      # Sekunden, um eine Wegkachel freizuräumen
 const MAX_CLEARERS := 3
 var clearing := {}            # Kachel-Index -> true, solange ein Siedler unterwegs ist
 
 
-## Geplante Wegstücke: frei gewordene sofort zu Wegen machen, sonst Siedler zum Räumen schicken.
-## Gibt true zurück, wenn dafür Siedler fehlen.
-func _dispatch_clearing() -> bool:
-	var short := false
+## Bedarf und Verfügbarkeit aller Waren -> Knappheit je Ware.
+func _compute_scarcity() -> Dictionary:
+	var need := {}
+	var have := stock.duplicate()
+	var food := 0
+	for f in Data.FOODS:
+		food += stock.get(f, 0)
+	for c in carriers:  # schon unterwegs ins Lager
+		if c.kind == "rueckweg" and c.ware != "":
+			have[c.ware] = have.get(c.ware, 0) + 1
+	for id in buildings:
+		var b: Dictionary = buildings[id]
+		if b.team != 0:
+			continue
+		var def: Dictionary = Data.BUILDINGS[b.type]
+		if not b.done:
+			for w in b.need:
+				need[w] = need.get(w, 0.0) + 3.0 * (b.need[w] - b.sent.get(w, 0))
+			continue
+		var m: String = def.get("makes", "")
+		if m != "":
+			have[m] = have.get(m, 0) + b.out  # liegt schon an der Fahne
+		if def.has("houses"):
+			if b.made < Data.houses(b) and b.input.get("nahrung", 0) + b.in_sent.get("nahrung", 0) < 1:
+				need["nahrung"] = need.get("nahrung", 0.0) + 2.0
+			continue
+		if def.get("worker", false) and not b.worker_sent and def.get("tool", false):
+			need["werkzeug"] = need.get("werkzeug", 0.0) + 3.0
+		if b.worker:
+			for slot in input_slots(b):
+				if b.input.get(slot, 0) + b.in_sent.get(slot, 0) < 1:
+					need[slot] = need.get(slot, 0.0) + 1.0
+	var sc := {}
+	for w in Data.WARE_ORDER:
+		sc[w] = (need.get(w, 0.0) + 1.0) / (have.get(w, 0) + 1.0)
+	for f in Data.FOODS:
+		have["nahrung"] = have.get("nahrung", 0) + have.get(f, 0) - stock.get(f, 0)
+	sc["nahrung"] = (need.get("nahrung", 0.0) + 1.0) / (food + have.get("nahrung", 0) + 1.0)
+	# Nahrung ist auch Rohstoff fürs Bevölkerungswachstum: Fisch/Brot so knapp wie Nahrung
+	for f in Data.FOODS:
+		sc[f] = maxf(sc[f], sc["nahrung"])
+	sc["wissen"] = 1.0
+	sc["soldat"] = 0.4
+	return sc
+
+
+## Wie wichtig der Arbeiter eines Betriebs gerade ist.
+func _worker_value(b: Dictionary, sc: Dictionary) -> float:
+	var m: String = Data.BUILDINGS[b.type].get("makes", "")
+	if m == "soldat" and b.get("train", "krieger") == "aus":
+		return 0.0
+	return PRIO_HIRE * sc.get(m, 1.0)
+
+
+## Alle Aufgaben, die gerade einen Siedler brauchen: [Dringlichkeit, Art, Gebäude/Kachel, Ware/Slot].
+func _collect_jobs(sc: Dictionary, free_people: int) -> Array:
+	var jobs := []
+	# Siedlerknappheit: wie viele Aufgaben warten im Verhältnis zu freien Siedlern
+	var waiting_people := 0
+	for id in buildings:
+		var b: Dictionary = buildings[id]
+		if b.team == 0 and not b.done and not b.builder_sent:
+			waiting_people += 1
+	var people_sc := (waiting_people + 2.0) / (free_people + 1.0)
+	for id in buildings:
+		var b: Dictionary = buildings[id]
+		if b.team != 0 or not has_road_link(b):
+			continue
+		var def: Dictionary = Data.BUILDINGS[b.type]
+		if not b.done:
+			if not b.builder_sent:
+				jobs.append([PRIO_BUILDER, "bau", id, ""])
+			for w in Data.WARE_ORDER:
+				if b.need.has(w) and b.sent.get(w, 0) < b.need[w] and stock.get(w, 0) > 0:
+					jobs.append([PRIO_SITE + sc.get(w, 1.0), "material", id, w])
+					break  # je Baustelle eine Lieferung pro Runde
+			continue
+		var m: String = def.get("makes", "")
+		# fertige Ware abholen; volle Fahne blockiert den Betrieb -> dringender
+		if m != "" and m != "wissen" and m != "soldat" and b.out - b.out_claimed > 0:
+			var full := 1.5 if b.out >= Production.MAX_OUT else 1.0
+			jobs.append([PRIO_PICKUP * sc.get(m, 1.0) * full, "abholen", id, m])
+		if def.has("houses"):
+			if b.made >= Data.houses(b):
+				continue
+			if b.input.get("nahrung", 0) + b.in_sent.get("nahrung", 0) < 1 and _food_in_stock() != "":
+				jobs.append([PRIO_FOOD * maxf(1.0, people_sc), "input", id, "nahrung"])
+			if def.has("bonus_input") and Data.has_skill("met") and stock.get("met", 0) > 0 \
+					and b.input.get("met", 0) + b.in_sent.get("met", 0) < 2:
+				jobs.append([PRIO_FOOD * 0.8, "input", id, "met"])
+			continue
+		if def.get("worker", false) and not b.worker_sent:
+			var v := _worker_value(b, sc)
+			if b.get("recalled_at", -1e9) + RECALL_COOLDOWN > time:
+				v *= 0.4
+			if v > 0.0:
+				jobs.append([v, "einstellen", id, ""])
+			continue
+		if not b.worker:
+			continue
+		for slot in input_slots(b):
+			if b.input.get(slot, 0) + b.in_sent.get(slot, 0) >= 2 or stock.get(slot, 0) <= 0:
+				continue
+			jobs.append([PRIO_INPUT * sc.get(m, 1.0), "input", id, slot])
+	# geplante Wege freiräumen
+	var free_slots := MAX_CLEARERS - clearing.size()
+	if free_slots > 0:
+		for i in W * H:
+			if road[i] != 2 or clearing.has(i):
+				continue
+			if tree[i] == 0 and rock[i] == 0 and field[i] == 0:
+				continue  # wird in _finish_planned_roads zum Weg
+			jobs.append([PRIO_CLEAR, "roden", i, ""])
+			free_slots -= 1
+			if free_slots <= 0:
+				break
+	jobs.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
+	return jobs
+
+
+func _food_in_stock() -> String:
+	for f in Data.FOODS:
+		if stock.get(f, 0) > 0:
+			return f
+	return ""
+
+
+## Frei gewordene geplante Wegstücke zu Wegen machen.
+func _finish_planned_roads() -> void:
 	var changed := false
 	for i in W * H:
-		if road[i] != 2:
-			continue
-		if tree[i] == 0 and rock[i] == 0 and field[i] == 0:
+		if road[i] == 2 and tree[i] == 0 and rock[i] == 0 and field[i] == 0:
 			road[i] = 1
 			changed = true
-			continue
-		if clearing.has(i) or clearing.size() >= MAX_CLEARERS:
-			continue
+	if changed:
+		_changed()
+
+
+## Führt eine Aufgabe aus; false, wenn sie gerade nicht geht (kein Weg, kein Werkzeug ...).
+func _do_job(j: Array) -> bool:
+	var kind: String = j[1]
+	if kind == "roden":
+		var i: int = j[2]
 		var c := Vector2i(i % W, i / W)
 		var path: Array[Vector2i] = []
 		for n in N8:
@@ -830,36 +802,89 @@ func _dispatch_clearing() -> bool:
 				if not path.is_empty():
 					break
 		if path.is_empty():
-			continue  # noch nicht ans Wegenetz angeschlossen: erst das Nachbarstück räumen
-		if settlers <= 0:
-			short = true
-			continue
+			return false  # noch nicht angeschlossen: erst das Nachbarstück
 		path.append(c)
 		clearing[i] = true
 		_spawn("roder", path, "", -1)
 		carriers[-1].tile = i
 		carriers[-1].t = 0.0
-	if changed:
-		_changed()
-	return short
+		return true
+	var id: int = j[2]
+	var b: Dictionary = buildings[id]
+	var def: Dictionary = Data.BUILDINGS[b.type]
+	if kind == "einstellen" and def.get("tool", false) and stock.werkzeug <= 0:
+		b.note = "Kein Werkzeug für einen Arbeiter!"
+		return false
+	var ware: String = j[3]
+	if kind == "input":
+		ware = _food_in_stock() if j[3] == "nahrung" else j[3]
+		if ware == "" or stock.get(ware, 0) <= 0:
+			return false
+	elif kind == "material" and stock.get(ware, 0) <= 0:
+		return false
+	var path := path_from_storage(door(b.pos))
+	if path.is_empty():
+		return false
+	match kind:
+		"bau":
+			b.builder_sent = true
+			_spawn("bauarbeiter", path, "", id)
+		"material":
+			b.sent[ware] = b.sent.get(ware, 0) + 1
+			stock[ware] -= 1
+			_spawn("traeger", path, ware, id)
+		"abholen":
+			b.out_claimed += 1
+			_spawn("abholer", path, "", id)
+		"einstellen":
+			if def.get("tool", false):
+				stock.werkzeug -= 1
+			b.worker_sent = true
+			b.note = ""
+			_spawn("arbeiter", path, "werkzeug" if def.get("tool", false) else "", id)
+		"input":
+			stock[ware] -= 1
+			b.in_sent[j[3]] = b.in_sent.get(j[3], 0) + 1
+			_spawn("traeger", path, ware, id, true, j[3])
+	return true
 
 
-## Holt einen Arbeiter aus dem entbehrlichsten Betrieb zurück ins Lager (mit seinem Werkzeug).
-func _free_worker() -> void:
+func _dispatch() -> void:
+	_finish_planned_roads()
+	var sc := _compute_scarcity()
+	scarcity = sc
+	var jobs := _collect_jobs(sc, settlers)
+	var top_waiting := 0.0
+	for j in jobs:
+		if settlers <= 0:
+			top_waiting = maxf(top_waiting, j[0])
+			continue
+		# einen Siedler fürs Tragen zurückhalten: Dauerstellen nur, wenn noch einer übrig bleibt
+		if j[1] == "einstellen" and settlers <= 1 and j[0] < URGENT:
+			continue
+		_do_job(j)
+	settler_shortage = top_waiting >= URGENT
+	if settler_shortage:
+		_free_worker(sc, top_waiting)
+
+
+## Bei Siedlermangel: der Arbeiter, dessen Ware am wenigsten gebraucht wird, legt die Arbeit nieder –
+## aber nur, wenn die wartende Aufgabe deutlich wichtiger ist als seine Arbeit.
+func _free_worker(sc: Dictionary, waiting: float) -> void:
 	for c in carriers:
 		if c.kind == "rueckweg":
 			return  # es kommen ohnehin gleich Siedler zurück
 	var best := -1
-	var best_rank := 999
+	var best_v := 1e9
 	for id in buildings:
 		var b: Dictionary = buildings[id]
 		if b.team != 0 or not b.done or not b.worker or b.state != "drinnen" or not has_road_link(b):
 			continue
-		var rank := RECALL_ORDER.find(b.type)
-		if rank != -1 and rank < best_rank:
-			best_rank = rank
+		var v := _worker_value(b, sc)
+		if v < best_v:
+			best_v = v
 			best = id
-	if best == -1:
+	if best == -1 or waiting < best_v * 1.3 + 5.0:
 		return
 	var b: Dictionary = buildings[best]
 	var path := path_from_storage(door(b.pos))
@@ -870,10 +895,11 @@ func _free_worker() -> void:
 	b.worker = false
 	b.worker_sent = false
 	b.timer = 0.0
+	b.recalled_at = time
 	var job: String = Data.WORKER_NAMES.get(b.type, "Arbeiter")
-	b.note = "Der %s hilft beim Bauen und Tragen (zu wenig Siedler)." % job
+	b.note = "Der %s hilft an einem Engpass aus." % job
 	_spawn("rueckweg", path, "werkzeug" if def.get("tool", false) else "", -1, false)
-	message.emit("Zu wenig Siedler: Der %s legt die Arbeit nieder und hilft beim Bauen und Tragen." % job)
+	message.emit("Engpass: Der %s legt die Arbeit nieder und hilft aus." % job)
 
 
 func _spawn(kind: String, path: Array[Vector2i], ware: String, target: int, from_pool := true, slot := "") -> void:

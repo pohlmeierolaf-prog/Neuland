@@ -104,3 +104,8 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
 - Infofenster: feste Breite `INFO_W`, `_fit_info()` begrenzt die Höhe auf den Platz unter der Zielzeile, Inhalt in ScrollContainer. Test: `#demo-info` (Kaserne ausgewählt), info.js.
 - Siedler: `_dispatch` Schritt 0 = Nahrung für nicht volle Wohnhäuser (vor allem anderen, bei 0 frei → `_free_worker`). Arbeiter werden nur eingestellt, solange ≥ 2 Siedler frei sind (1 bleibt Träger). Sim: pop_sim.gd.
 - Kaserne bildet nur aus, wenn ≥ `KASERNE_RESERVE` (3) Siedler frei sind und kein `settler_shortage` besteht; `train = "aus"` schaltet sie ab.
+- **Arbeitsverteilung nach Engpässen** (ersetzt feste Reihenfolge und RECALL_ORDER): `_compute_scarcity()` → Knappheit je
+  Ware = (Bedarf+1)/(verfügbar+1) (Bedarf: Baustellen ×3, leere Eingänge, Werkzeug für Arbeiter, Nahrung für Häuser).
+  `_collect_jobs()` bewertet alle Aufgaben (PRIO_* × Knappheit), `_dispatch` arbeitet sie absteigend ab. Wartet eine
+  Aufgabe ≥ `URGENT`, zieht `_free_worker` den Arbeiter mit dem kleinsten `_worker_value` ab (Abkühlzeit 60 s).
+  HUD: Vorrat mit Knappheit ≥ 2 rot. Sims: bottle_sim.gd (viel Holz/0 Stein), pop_sim.gd.

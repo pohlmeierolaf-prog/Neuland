@@ -599,7 +599,18 @@ static func _set_text(l: Label, t: String) -> void:
 
 func refresh_stock() -> void:
 	for w in _stock_labels:
-		_set_text(_stock_labels[w], str(world.stock.get(w, 0)))
+		var l: Label = _stock_labels[w]
+		_set_text(l, str(world.stock.get(w, 0)))
+		# Engpass: Bedarf deutlich größer als Vorrat -> rot
+		var tight: bool = world.scarcity.get(w, 0.0) >= 2.0
+		if l.get_meta("tight", false) != tight:
+			l.set_meta("tight", tight)
+			if tight:
+				l.add_theme_color_override("font_color", Color("c0281c"))
+				l.tooltip_text = Data.WARE_NAMES[w] + " – Engpass! Wird bevorzugt beschafft."
+			else:
+				l.remove_theme_color_override("font_color")
+				l.tooltip_text = Data.WARE_NAMES[w]
 	if _settler_label:
 		_set_text(_settler_label, "%d / %d" % [world.settlers, world.population()])
 	_set_text(_knowledge_label, str(world.knowledge))
