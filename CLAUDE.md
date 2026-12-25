@@ -102,3 +102,4 @@ Sprache im Spiel und in der Doku: Deutsch. Eigenes Spiel – keine Namen, Figure
   abfangen), Doppeltipp-Zoom, Überscrollen/Neuladen und stößt nach Drehen/Vollbild verzögerte resize-Events an.
   Hochformat → `RotateHint` in hud.gd, Spiel pausiert (`hud.is_portrait()`). Test: mobile.js (Playwright-Geräte).
 - Infofenster: feste Breite `INFO_W`, `_fit_info()` begrenzt die Höhe auf den Platz unter der Zielzeile, Inhalt in ScrollContainer. Test: `#demo-info` (Kaserne ausgewählt), info.js.
+- Siedler: `_dispatch` Schritt 0 = Nahrung für nicht volle Wohnhäuser (vor allem anderen, bei 0 frei → `_free_worker`). Arbeiter werden nur eingestellt, solange ≥ 2 Siedler frei sind (1 bleibt Träger). Sim: pop_sim.gd.

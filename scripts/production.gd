@@ -47,7 +47,10 @@ static func _house(w: World, b: Dictionary, def: Dictionary, delta: float) -> bo
 		b.input.met -= 1
 	path.reverse()
 	w._spawn("rueckweg", path, "", -1, false)
-	w.message.emit("Ein neuer Siedler ist eingezogen.")
+	if b.made >= Data.houses(b):
+		w.message.emit("Ein Wohnhaus ist voll belegt. Für mehr Siedler ein neues bauen oder es ausbauen.")
+	else:
+		w.message.emit("Ein neuer Siedler ist eingezogen.")
 	return false
 
 

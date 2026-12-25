@@ -686,6 +686,29 @@ func _dispatch() -> void:
 	ids.sort()
 	var waiting := false
 	var jobs := _pickup_jobs()
+	# 0. Nahrung für Wohnhäuser: neue Siedler gehen vor, sonst verhungert die Siedlung an Siedlermangel
+	for id in ids:
+		var b: Dictionary = buildings[id]
+		if b.team != 0 or not b.done or not Data.BUILDINGS[b.type].has("houses") or b.made >= Data.houses(b):
+			continue
+		if b.input.get("nahrung", 0) + b.in_sent.get("nahrung", 0) >= 1 or not has_road_link(b):
+			continue
+		var food := ""
+		for f in Data.FOODS:
+			if stock.get(f, 0) > 0:
+				food = f
+				break
+		if food == "":
+			continue
+		if settlers <= 0:
+			waiting = true
+			break
+		var path := path_from_storage(door(b.pos))
+		if path.is_empty():
+			continue
+		b.in_sent["nahrung"] = b.in_sent.get("nahrung", 0) + 1
+		stock[food] -= 1
+		_spawn("traeger", path, food, id, true, "nahrung")
 	# 1. Knappe Waren abholen (z. B. Stein am Steinbruch, wenn das Lager leer ist)
 	for j in jobs:
 		if not j[2]:
@@ -738,6 +761,8 @@ func _dispatch() -> void:
 		var path: Array[Vector2i] = []
 		# Arbeiter einstellen
 		if def.get("worker", false) and not b.worker_sent:
+			if settlers <= 1:
+				continue  # einen Siedler fürs Tragen zurückhalten, sonst steht alles still
 			if def.get("tool", false) and stock.werkzeug <= 0:
 				b.note = "Kein Werkzeug für einen Arbeiter!"
 				continue
